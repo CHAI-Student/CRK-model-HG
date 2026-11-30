@@ -43,11 +43,13 @@ from crk_model.ledger.freezer_carried_out import (
 )
 from crk_model.ledger.freezer_carried_over import suppress_carried_over_partials
 from crk_model.ledger.freezer_close_checks import (
+    channel_verified_complete,
     fold_contact_release,
     masked_movement_zones,
     recover_partial_count,
     split_tray_movements,
     suppress_partial_fingerprint_duplicates,
+    suppress_unsupported_multi_counts,
 )
 from crk_model.ledger.freezer_movements import resolve_mixed_movements
 from crk_model.ledger.freezer_returns import (
@@ -237,11 +239,16 @@ def _pass_returns(
             if not allocation:
                 # 2026-11-25 같은 층 반납 보완 — 비전이 반납 SKU를 정하지 못했을 때
                 # (a) 같은 층 취출 중 실측 무게가 맞는 SKU가 하나뿐이면 그 SKU로 차감,
+                # 11-30: weight_mismatch도 반증된 반납 후보를 제외하고, 이번 영상에서
+                # 관측된 같은 층의 다른 SKU가 유일하게 맞으면 보완한다(ses-51).
                 # (b) 아니면 같은 층의 미청구 취출과 무게가 같을 때 서로 상쇄한다.
                 same_floor = match_same_floor_return(
                     e.freezer_return, e.delta_weight, e.zone, take_lots, tol, reason,
+                    {c.class_id for c in e.vision_candidates if c.vote_count >= 3},
                 )
                 if same_floor:
+                    if reason == "weight_mismatch":
+                        review.add(e.zone)
                     if notes is not None:
                         notes.append(
                             f"zone{e.zone}:freezer_return_same_floor_weight:vision={reason}"
@@ -603,6 +610,9 @@ class CloseSettler:
         ok, carried_out_zones = adopt_carried_out_identity(
             ok, profiles, products, self.default_profile, notes,
         )
+        ok, unsupported_count_zones = suppress_unsupported_multi_counts(
+            ok, profiles, self.default_profile, notes,
+        )
 
         baskets, unmatched, net_adjustments, protected, return_review = _pass_returns(
             ok, profiles, self.default_profile, freezer_cross_zone=True, notes=notes,
@@ -620,7 +630,9 @@ class CloseSettler:
         self._freezer_resolve(
             baskets, ok, profiles, notes, self.default_profile,
             net_adjustments=net_adjustments,
-            protected_zones=protected,
+            # 일부 품목만 제거했어도 마지막 무게 콤보가 그 ×n을 다시 만들면 안 된다.
+            # 앞선 순변화/반납 차감은 그대로 허용한다.
+            protected_zones=protected | unsupported_count_zones,
         )
 
         # OPS 로그용: basket이 비어 있어도(예: unmatched_return만 있던 zone)
@@ -901,6 +913,15 @@ class CloseSettler:
                     1 <= count <= p.stock_qty  # I12
                     and abs(-net - count * p.unit_weight) <= gate_n  # I3
                 )
+                if (not snap_ok and not (net_adjustments or {}).get(zone, 0.0)
+                        and channel_verified_complete(
+                            [e for e in events if e.zone == zone], prof, p, c_inc,
+                            count_unit_slack=self.count_unit_slack,
+                        )):
+                    notes.append(f"freezer_close_gate_failed:zone{zone}:keep_incremental")
+                    notes.append(f"zone{zone}:freezer_close_channel_verified:"
+                                 f"keep={p.product_id}={c_inc}")
+                    continue
                 # 0723 이슈 #17 (7회 반복 실사고: 3+44 취출 → 44×4 스냅):
                 # 무게 잔차만으로는 게이트 안 동률인 두 가설(단일 종 ×N vs
                 # 2종 조합)을 못 가른다 — 그때의 선택권은 vision("무게=거부권,

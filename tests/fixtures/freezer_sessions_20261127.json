@@ -1,0 +1,2501 @@
+{
+  "note": "2026-11-27 냉동 8세션의 저장 판정·비전 후보·채널 증거 재생. 영상 재추론이나 트리거 재판정 근사는 적용하지 않았다. class_id 및 take_order는 구 92~103에서 1~12로 변환; product_id·무게·표·원본 delta는 보존. 상품명과 stock_qty=12는 기존 실기 fixture의 재생용 목록을 사용. ground_truth는 사용자 설명, expected는 수정 후 정산 기대값이다. trace/frame_detections는 CLOSE 입력이 아니므로 제외했다.",
+  "products": [
+    {
+      "product_id": "P17937489843353387",
+      "name": "오리로스",
+      "class_id": 1,
+      "unit_weight": 523.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937490057360684",
+      "name": "매운오리불고기",
+      "class_id": 2,
+      "unit_weight": 750.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937490533806276",
+      "name": "대패오리불고기",
+      "class_id": 3,
+      "unit_weight": 720.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937490727723480",
+      "name": "핫도그",
+      "class_id": 4,
+      "unit_weight": 475.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937491019811721",
+      "name": "땡초고기교자",
+      "class_id": 5,
+      "unit_weight": 373.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937491184451154",
+      "name": "육즙고기교자",
+      "class_id": 6,
+      "unit_weight": 370.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937491970057240",
+      "name": "용가리치킨",
+      "class_id": 7,
+      "unit_weight": 460.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937492280276406",
+      "name": "치킨너겟",
+      "class_id": 8,
+      "unit_weight": 500.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937492542327822",
+      "name": "삼계탕",
+      "class_id": 9,
+      "unit_weight": 915.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937493135632285",
+      "name": "한입 닭가슴살 청양",
+      "class_id": 10,
+      "unit_weight": 530.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937493392213708",
+      "name": "한입 닭가슴살 오리지널",
+      "class_id": 11,
+      "unit_weight": 530.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    },
+    {
+      "product_id": "P17937492903644386",
+      "name": "닭발",
+      "class_id": 12,
+      "unit_weight": 200.0,
+      "unit_price": 5,
+      "stock_qty": 12
+    }
+  ],
+  "sessions": [
+    {
+      "source": "ses-33-1795743188",
+      "ground_truth": {
+        "9": 1
+      },
+      "expected": {},
+      "expected_non_complete_zones": [
+        1,
+        5
+      ],
+      "events": [
+        {
+          "zone": 1,
+          "ts": 1795743189.333934,
+          "delta_weight": 15.833333333333334,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_1/2026-11-27_01-33-10/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_1/2026-11-27_01-33-10/side.avi"
+          },
+          "change_timestamps": [
+            1795743190.890095
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-33-1795743188",
+          "seq": 0
+        },
+        {
+          "zone": 5,
+          "ts": 1795743189.333934,
+          "delta_weight": 160.0,
+          "segments": [
+            {
+              "start_ts": 1795743191.611407,
+              "end_ts": 1795743192.490995,
+              "delta_grams": 160.0
+            }
+          ],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "forced_final",
+            "reason": "forced_final_no_match",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 59,
+              "vote_ratio": 0.16526610644257703,
+              "head_votes": 0,
+              "span_ratio": 0.4115,
+              "first_pos_ratio": 0.5088
+            },
+            {
+              "class_id": 9,
+              "confidence": 1.0,
+              "vote_count": 49,
+              "vote_ratio": 0.13725490196078433,
+              "head_votes": 0,
+              "span_ratio": 0.25,
+              "first_pos_ratio": 0.6635
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_5/2026-11-27_01-33-12/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_5/2026-11-27_01-33-12/side.avi"
+          },
+          "change_timestamps": [
+            1795743192.490995
+          ],
+          "freezer_return": {
+            "candidates": [
+              {
+                "class_id": 9,
+                "confidence": 0.3543799638748169,
+                "vote_count": 4,
+                "vote_ratio": 0.5714285714285714
+              },
+              {
+                "class_id": 12,
+                "confidence": 0.3074790954589844,
+                "vote_count": 3,
+                "vote_ratio": 0.42857142857142855
+              }
+            ],
+            "stabilized": true,
+            "source": "return_direction"
+          },
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 12,
+                "confidence": 0.373070502281189,
+                "vote_count": 33,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.3125,
+                "first_pos_ratio": 0.6875
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 9,
+                "confidence": 0.3543799638748169,
+                "vote_count": 4,
+                "vote_ratio": 0.5714285714285714,
+                "head_votes": 0,
+                "span_ratio": 0.0219,
+                "first_pos_ratio": 0.9781
+              },
+              {
+                "class_id": 12,
+                "confidence": 0.3074790954589844,
+                "vote_count": 3,
+                "vote_ratio": 0.42857142857142855,
+                "head_votes": 0,
+                "span_ratio": 0.0164,
+                "first_pos_ratio": 0.8197
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              160.0
+            ],
+            "take_order": [
+              12
+            ],
+            "stable_channel_deltas": [
+              160.0
+            ]
+          },
+          "session_id": "ses-33-1795743188",
+          "seq": 1
+        },
+        {
+          "zone": 5,
+          "ts": 1795743198.891778,
+          "delta_weight": -1030.0,
+          "segments": [
+            {
+              "start_ts": 1795743204.415694,
+              "end_ts": 1795743205.294178,
+              "delta_grams": -1030.0
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "freezer_vision_first",
+            "reason": "freezer_vision_first_single",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 5,
+                "product": {
+                  "product_id": "P17937492903644386",
+                  "name": "닭발",
+                  "class_id": 12,
+                  "unit_weight": 200.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 9,
+              "confidence": 1.0,
+              "vote_count": 47,
+              "vote_ratio": 0.1070615034168565,
+              "head_votes": 0,
+              "span_ratio": 0.114,
+              "first_pos_ratio": 0.5551
+            },
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 27,
+              "vote_ratio": 0.06150341685649203,
+              "head_votes": 12,
+              "span_ratio": 0.3308,
+              "first_pos_ratio": 0.0
+            },
+            {
+              "class_id": 5,
+              "confidence": 0.739884090423584,
+              "vote_count": 10,
+              "vote_ratio": 0.022779043280182234,
+              "head_votes": 0,
+              "span_ratio": 0.0368,
+              "first_pos_ratio": 0.6728
+            },
+            {
+              "class_id": 1,
+              "confidence": 0.3660659551620484,
+              "vote_count": 5,
+              "vote_ratio": 0.011389521640091117,
+              "head_votes": 0,
+              "span_ratio": 0.1015,
+              "first_pos_ratio": 0.1917
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_5/2026-11-27_01-33-22/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_5/2026-11-27_01-33-22/side.avi"
+          },
+          "change_timestamps": [
+            1795743202.092709,
+            1795743203.694029,
+            1795743205.294178
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 9,
+                "confidence": 0.3879044771194458,
+                "vote_count": 8,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0494,
+                "first_pos_ratio": 0.9506
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              -1030.0
+            ],
+            "take_order": [
+              9
+            ],
+            "stable_channel_deltas": [
+              -1030.0
+            ]
+          },
+          "session_id": "ses-33-1795743188",
+          "seq": 2
+        },
+        {
+          "zone": 1,
+          "ts": 1795743203.694029,
+          "delta_weight": -10.0,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_1/2026-11-27_01-33-26/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_103308/inference/zone_1/2026-11-27_01-33-26/side.avi"
+          },
+          "change_timestamps": [
+            1795743206.893713
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-33-1795743188",
+          "seq": 3
+        }
+      ],
+      "expected_notes": [
+        "zone5:freezer_multi_count_unsupported:class12x5:trigger_ts=1795743198.892",
+        "zone5:freezer_unbilled_weight_drop:unexplained=870.0g"
+      ],
+      "known_gap": "잘못된 12×5 청구는 제거하지만 실제 9(915g)는 층 순변화 870g과 45g 어긋나 청구하지 않는다."
+    },
+    {
+      "source": "ses-36-1795743822",
+      "ground_truth": {
+        "11": 2,
+        "6": 2
+      },
+      "expected": {
+        "6": 3,
+        "2": 1
+      },
+      "expected_non_complete_zones": [
+        3
+      ],
+      "events": [
+        {
+          "zone": 1,
+          "ts": 1795743824.07349,
+          "delta_weight": 13.333333333333334,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_1/2026-11-27_01-43-44/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_1/2026-11-27_01-43-44/side.avi"
+          },
+          "change_timestamps": [
+            1795743824.953959
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-36-1795743822",
+          "seq": 0
+        },
+        {
+          "zone": 3,
+          "ts": 1795743824.07349,
+          "delta_weight": -1800.0,
+          "segments": [
+            {
+              "start_ts": 1795743825.674628,
+              "end_ts": 1795743826.553155,
+              "delta_grams": -50.0
+            },
+            {
+              "start_ts": 1795743827.275789,
+              "end_ts": 1795743828.077228,
+              "delta_grams": -304.2857142857143
+            },
+            {
+              "start_ts": 1795743829.678517,
+              "end_ts": 1795743830.558207,
+              "delta_grams": -45.0
+            },
+            {
+              "start_ts": 1795743831.279178,
+              "end_ts": 1795743832.157153,
+              "delta_grams": -513.3333333333334
+            },
+            {
+              "start_ts": 1795743832.878796,
+              "end_ts": 1795743833.759308,
+              "delta_grams": 69.28571428571428
+            },
+            {
+              "start_ts": 1795743834.480826,
+              "end_ts": 1795743835.358867,
+              "delta_grams": -419.0
+            },
+            {
+              "start_ts": 1795743836.080528,
+              "end_ts": 1795743836.960163,
+              "delta_grams": -236.66666666666663
+            },
+            {
+              "start_ts": 1795743837.681066,
+              "end_ts": 1795743838.561152,
+              "delta_grams": -301.66666666666674
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "multi_tray[vision_first_identity_partial,freezer_vision_first]",
+            "reason": "multi_tray[ch0:vision_first_identity_partial+ch1:freezer_vision_first_single;partial_billed:ch0]",
+            "confidence": 0.5,
+            "products": [
+              {
+                "count": 3,
+                "product": {
+                  "product_id": "P17937491184451154",
+                  "name": "육즙고기교자",
+                  "class_id": 6,
+                  "unit_weight": 370.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              },
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937490057360684",
+                  "name": "매운오리불고기",
+                  "class_id": 2,
+                  "unit_weight": 750.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 1.0,
+              "vote_count": 130,
+              "vote_ratio": 0.18361581920903955,
+              "head_votes": 0,
+              "span_ratio": 0.5471,
+              "first_pos_ratio": 0.2529
+            },
+            {
+              "class_id": 6,
+              "confidence": 1.0,
+              "vote_count": 81,
+              "vote_ratio": 0.11440677966101695,
+              "head_votes": 0,
+              "span_ratio": 0.5271,
+              "first_pos_ratio": 0.2805
+            },
+            {
+              "class_id": 11,
+              "confidence": 1.0,
+              "vote_count": 46,
+              "vote_ratio": 0.06497175141242938,
+              "head_votes": 0,
+              "span_ratio": 0.4161,
+              "first_pos_ratio": 0.423
+            },
+            {
+              "class_id": 5,
+              "confidence": 1.0,
+              "vote_count": 32,
+              "vote_ratio": 0.04519774011299435,
+              "head_votes": 0,
+              "span_ratio": 0.4751,
+              "first_pos_ratio": 0.2851
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 30,
+              "vote_ratio": 0.0423728813559322,
+              "head_votes": 0,
+              "span_ratio": 0.4842,
+              "first_pos_ratio": 0.276
+            },
+            {
+              "class_id": 4,
+              "confidence": 0.9968066811561583,
+              "vote_count": 28,
+              "vote_ratio": 0.03954802259887006,
+              "head_votes": 0,
+              "span_ratio": 0.6,
+              "first_pos_ratio": 0.2345
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_3/2026-11-27_01-43-46/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_3/2026-11-27_01-43-46/side.avi"
+          },
+          "change_timestamps": [
+            1795743826.553155,
+            1795743828.077228,
+            1795743828.956535,
+            1795743830.558207,
+            1795743832.157153,
+            1795743833.759308,
+            1795743835.358867,
+            1795743836.960163,
+            1795743838.561152
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.3856133222579956,
+                "vote_count": 21,
+                "vote_ratio": 0.5833333333333334,
+                "head_votes": 0,
+                "span_ratio": 0.6527,
+                "first_pos_ratio": 0.3473
+              },
+              {
+                "class_id": 5,
+                "confidence": 0.37729032039642335,
+                "vote_count": 14,
+                "vote_ratio": 0.3888888888888889,
+                "head_votes": 0,
+                "span_ratio": 0.0532,
+                "first_pos_ratio": 0.4902
+              },
+              {
+                "class_id": 11,
+                "confidence": 0.3813757658004761,
+                "vote_count": 8,
+                "vote_ratio": 0.2222222222222222,
+                "head_votes": 0,
+                "span_ratio": 0.0224,
+                "first_pos_ratio": 0.9776
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 1,
+                "confidence": 0.3817484378814697,
+                "vote_count": 18,
+                "vote_ratio": 0.6206896551724138,
+                "head_votes": 0,
+                "span_ratio": 0.5182,
+                "first_pos_ratio": 0.4758
+              },
+              {
+                "class_id": 5,
+                "confidence": 0.3693398475646973,
+                "vote_count": 9,
+                "vote_ratio": 0.3103448275862069,
+                "head_votes": 0,
+                "span_ratio": 0.0364,
+                "first_pos_ratio": 0.497
+              },
+              {
+                "class_id": 4,
+                "confidence": 0.34303853511810306,
+                "vote_count": 7,
+                "vote_ratio": 0.2413793103448276,
+                "head_votes": 0,
+                "span_ratio": 0.0242,
+                "first_pos_ratio": 0.9545
+              },
+              {
+                "class_id": 10,
+                "confidence": 0.3485305786132813,
+                "vote_count": 3,
+                "vote_ratio": 0.10344827586206896,
+                "head_votes": 0,
+                "span_ratio": 0.0091,
+                "first_pos_ratio": 0.9909
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              -705.0,
+              -1095.0
+            ],
+            "take_order": [
+              6,
+              5,
+              11
+            ],
+            "stable_channel_deltas": [
+              -705.0,
+              -1095.0
+            ]
+          },
+          "session_id": "ses-36-1795743822",
+          "seq": 1
+        },
+        {
+          "zone": 5,
+          "ts": 1795743836.960163,
+          "delta_weight": 8.333333333333334,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_5/2026-11-27_01-44-00/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_5/2026-11-27_01-44-00/side.avi"
+          },
+          "change_timestamps": [
+            1795743840.160775
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-36-1795743822",
+          "seq": 2
+        },
+        {
+          "zone": 2,
+          "ts": 1795743841.763291,
+          "delta_weight": 10.0,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_2/2026-11-27_01-44-04/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_104342/inference/zone_2/2026-11-27_01-44-04/side.avi"
+          },
+          "change_timestamps": [
+            1795743844.962464
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-36-1795743822",
+          "seq": 3
+        }
+      ],
+      "expected_notes": [
+        "freezer_close_multi_kind:zone3:keep_incremental"
+      ],
+      "known_gap": "2의 띠 오검출과 다종 트레이 걸침은 별도 프레임 재투표 측정 및 층 재계산이 필요하다. 이번 정산 보완으로는 6×3+2 그대로다."
+    },
+    {
+      "source": "ses-37-1795744010",
+      "ground_truth": {
+        "9": 1,
+        "7": 1
+      },
+      "expected": {
+        "11": 2,
+        "7": 1
+      },
+      "expected_non_complete_zones": [
+        5
+      ],
+      "events": [
+        {
+          "zone": 5,
+          "ts": 1795744012.437931,
+          "delta_weight": -1555.0,
+          "segments": [
+            {
+              "start_ts": 1795744014.040814,
+              "end_ts": 1795744014.920608,
+              "delta_grams": 25.0
+            },
+            {
+              "start_ts": 1795744015.641559,
+              "end_ts": 1795744016.520176,
+              "delta_grams": -460.0
+            },
+            {
+              "start_ts": 1795744018.842804,
+              "end_ts": 1795744019.723561,
+              "delta_grams": -1116.0
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "multi_tray[freezer_vision_first,freezer_vision_first]",
+            "reason": "multi_tray[ch0:freezer_vision_first_single+ch1:freezer_vision_first_unique_refit+full_delta_unexplained;partial_billed:ch1]",
+            "confidence": 0.8,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937491970057240",
+                  "name": "용가리치킨",
+                  "class_id": 7,
+                  "unit_weight": 460.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              },
+              {
+                "count": 2,
+                "product": {
+                  "product_id": "P17937493392213708",
+                  "name": "한입 닭가슴살 오리지널",
+                  "class_id": 11,
+                  "unit_weight": 530.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 0.9894843041896819,
+              "vote_count": 77,
+              "vote_ratio": 0.15187376725838264,
+              "head_votes": 0,
+              "span_ratio": 0.3145,
+              "first_pos_ratio": 0.312
+            },
+            {
+              "class_id": 9,
+              "confidence": 1.0,
+              "vote_count": 52,
+              "vote_ratio": 0.10256410256410256,
+              "head_votes": 0,
+              "span_ratio": 0.1425,
+              "first_pos_ratio": 0.5135
+            },
+            {
+              "class_id": 7,
+              "confidence": 1.0,
+              "vote_count": 41,
+              "vote_ratio": 0.08086785009861933,
+              "head_votes": 0,
+              "span_ratio": 0.1794,
+              "first_pos_ratio": 0.4054
+            },
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 21,
+              "vote_ratio": 0.04142011834319527,
+              "head_votes": 0,
+              "span_ratio": 0.2899,
+              "first_pos_ratio": 0.3563
+            },
+            {
+              "class_id": 11,
+              "confidence": 1.0,
+              "vote_count": 12,
+              "vote_ratio": 0.023668639053254437,
+              "head_votes": 0,
+              "span_ratio": 0.1966,
+              "first_pos_ratio": 0.3868
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_104650/inference/zone_5/2026-11-27_01-46-53/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_104650/inference/zone_5/2026-11-27_01-46-53/side.avi"
+          },
+          "change_timestamps": [
+            1795744013.318436,
+            1795744014.920608,
+            1795744016.520176,
+            1795744019.723561,
+            1795744021.322785,
+            1795744022.924187
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 11,
+                "confidence": 0.36781198978424073,
+                "vote_count": 8,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0465,
+                "first_pos_ratio": 0.9535
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 7,
+                "confidence": 0.38562767505645756,
+                "vote_count": 14,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.078,
+                "first_pos_ratio": 0.922
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              -460.0,
+              -1095.0
+            ],
+            "take_order": [
+              11
+            ],
+            "stable_channel_deltas": [
+              -460.0,
+              -1095.0
+            ]
+          },
+          "session_id": "ses-37-1795744010",
+          "seq": 0
+        }
+      ],
+      "expected_notes": [
+        "freezer_close_multi_kind:zone5:keep_incremental"
+      ],
+      "known_gap": "7은 맞지만 9의 상품 채널 1095g이 등록 915g과 180g 어긋난다. 영상/실측 확인 전에는 기존 11×2 청구가 남는다."
+    },
+    {
+      "source": "ses-41-1795744489",
+      "ground_truth": {
+        "1": 1,
+        "10": 1,
+        "4": 1
+      },
+      "expected": {
+        "1": 1,
+        "4": 1
+      },
+      "expected_non_complete_zones": [
+        2,
+        4
+      ],
+      "events": [
+        {
+          "zone": 2,
+          "ts": 1795744490.61725,
+          "delta_weight": -255.0,
+          "segments": [
+            {
+              "start_ts": 1795744492.898756,
+              "end_ts": 1795744493.777482,
+              "delta_grams": 80.0
+            },
+            {
+              "start_ts": 1795744496.100028,
+              "end_ts": 1795744496.97922,
+              "delta_grams": -595.0
+            },
+            {
+              "start_ts": 1795744496.100028,
+              "end_ts": 1795744496.97922,
+              "delta_grams": 260.0
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "multi_tray[freezer_vision_first,forced_final]",
+            "reason": "multi_tray[ch0:freezer_vision_first_single+ch1:forced_final_no_match]",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937489843353387",
+                  "name": "오리로스",
+                  "class_id": 1,
+                  "unit_weight": 523.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 0.7288910865783692,
+              "vote_count": 57,
+              "vote_ratio": 0.14321608040201006,
+              "head_votes": 0,
+              "span_ratio": 0.6867,
+              "first_pos_ratio": 0.3133
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 42,
+              "vote_ratio": 0.10552763819095477,
+              "head_votes": 0,
+              "span_ratio": 0.1084,
+              "first_pos_ratio": 0.8911
+            },
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 12,
+              "vote_ratio": 0.03015075376884422,
+              "head_votes": 0,
+              "span_ratio": 0.4779,
+              "first_pos_ratio": 0.4137
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_2/2026-11-27_01-54-53/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_2/2026-11-27_01-54-53/side.avi"
+          },
+          "change_timestamps": [
+            1795744493.777482,
+            1795744496.97922
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 1,
+                "confidence": 0.3927848100662232,
+                "vote_count": 15,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0792,
+                "first_pos_ratio": 0.9208
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              -515.0,
+              260.0
+            ],
+            "take_order": [
+              1
+            ],
+            "stable_channel_deltas": [
+              -515.0,
+              260.0
+            ]
+          },
+          "session_id": "ses-41-1795744489",
+          "seq": 0
+        },
+        {
+          "zone": 2,
+          "ts": 1795744498.579604,
+          "delta_weight": -800.0,
+          "segments": [
+            {
+              "start_ts": 1795744500.901187,
+              "end_ts": 1795744501.778785,
+              "delta_grams": -800.0
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "carried_retry[freezer_vision_first]",
+            "reason": "carried_retry[freezer_vision_first_single]",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 4,
+                "product": {
+                  "product_id": "P17937492903644386",
+                  "name": "닭발",
+                  "class_id": 12,
+                  "unit_weight": 200.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 1.0,
+              "vote_count": 148,
+              "vote_ratio": 0.3592233009708738,
+              "head_votes": 3,
+              "span_ratio": 0.7476,
+              "first_pos_ratio": 0.0667
+            },
+            {
+              "class_id": 4,
+              "confidence": 1.0,
+              "vote_count": 94,
+              "vote_ratio": 0.22815533980582525,
+              "head_votes": 0,
+              "span_ratio": 0.2723,
+              "first_pos_ratio": 0.6432
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 74,
+              "vote_ratio": 0.1796116504854369,
+              "head_votes": 0,
+              "span_ratio": 0.5667,
+              "first_pos_ratio": 0.3476
+            },
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 11,
+              "vote_ratio": 0.02669902912621359,
+              "head_votes": 0,
+              "span_ratio": 0.0,
+              "first_pos_ratio": 0.0
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_2/2026-11-27_01-55-01/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_2/2026-11-27_01-55-01/side.avi"
+          },
+          "change_timestamps": [
+            1795744501.778785
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 4,
+                "confidence": 0.3947420120239258,
+                "vote_count": 46,
+                "vote_ratio": 0.7540983606557377,
+                "head_votes": 0,
+                "span_ratio": 0.2554,
+                "first_pos_ratio": 0.7446
+              },
+              {
+                "class_id": 1,
+                "confidence": 0.3927848100662232,
+                "vote_count": 15,
+                "vote_ratio": 0.2459016393442623,
+                "head_votes": 0,
+                "span_ratio": 0.1033,
+                "first_pos_ratio": 0.4076
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 4,
+                "confidence": 0.34653420448303224,
+                "vote_count": 7,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0615,
+                "first_pos_ratio": 0.9385
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              -800.0
+            ],
+            "take_order": [
+              1,
+              4
+            ],
+            "stable_channel_deltas": [
+              -800.0
+            ]
+          },
+          "session_id": "ses-41-1795744489",
+          "seq": 1
+        },
+        {
+          "zone": 4,
+          "ts": 1795744501.778785,
+          "delta_weight": -465.0,
+          "segments": [
+            {
+              "start_ts": 1795744504.102032,
+              "end_ts": 1795744504.980326,
+              "delta_grams": -465.0
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "freezer_vision_first",
+            "reason": "freezer_vision_first_single",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937490727723480",
+                  "name": "핫도그",
+                  "class_id": 4,
+                  "unit_weight": 475.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 1.0,
+              "vote_count": 124,
+              "vote_ratio": 0.4065573770491803,
+              "head_votes": 16,
+              "span_ratio": 0.4455,
+              "first_pos_ratio": 0.0644
+            },
+            {
+              "class_id": 4,
+              "confidence": 1.0,
+              "vote_count": 94,
+              "vote_ratio": 0.3081967213114754,
+              "head_votes": 0,
+              "span_ratio": 0.2816,
+              "first_pos_ratio": 0.3204
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 74,
+              "vote_ratio": 0.24262295081967214,
+              "head_votes": 40,
+              "span_ratio": 0.5891,
+              "first_pos_ratio": 0.0194
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_4/2026-11-27_01-55-04/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_4/2026-11-27_01-55-04/side.avi"
+          },
+          "change_timestamps": [
+            1795744504.980326
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 4,
+                "confidence": 0.3947420120239258,
+                "vote_count": 46,
+                "vote_ratio": 0.7540983606557377,
+                "head_votes": 0,
+                "span_ratio": 0.4159,
+                "first_pos_ratio": 0.5841
+              },
+              {
+                "class_id": 1,
+                "confidence": 0.3927848100662232,
+                "vote_count": 15,
+                "vote_ratio": 0.2459016393442623,
+                "head_votes": 15,
+                "span_ratio": 0.1681,
+                "first_pos_ratio": 0.0354
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 4,
+                "confidence": 0.34653420448303224,
+                "vote_count": 7,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0968,
+                "first_pos_ratio": 0.9032
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              -465.0
+            ],
+            "take_order": [
+              1,
+              4
+            ],
+            "stable_channel_deltas": [
+              -465.0
+            ]
+          },
+          "session_id": "ses-41-1795744489",
+          "seq": 2
+        },
+        {
+          "zone": 5,
+          "ts": 1795744503.378404,
+          "delta_weight": 2.5,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_5/2026-11-27_01-55-06/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105449/inference/zone_5/2026-11-27_01-55-06/side.avi"
+          },
+          "change_timestamps": [
+            1795744506.579628
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-41-1795744489",
+          "seq": 3
+        }
+      ],
+      "expected_notes": [
+        "zone2:freezer_multi_count_unsupported:class12x4:trigger_ts=1795744498.580",
+        "zone2:freezer_unbilled_weight_drop:unexplained=532.0g"
+      ],
+      "known_gap": "잘못된 12×4 청구는 제거하지만 실제 10은 영상에 없어 청구하지 않는다. 남은 무게는 등록 1(523g)을 빼면 정확히 532g이다."
+    },
+    {
+      "source": "ses-42-1795744707",
+      "ground_truth": {
+        "2": 1,
+        "1": 1,
+        "6": 1
+      },
+      "expected": {
+        "2": 1,
+        "1": 1
+      },
+      "expected_non_complete_zones": [
+        1,
+        2,
+        3
+      ],
+      "events": [
+        {
+          "zone": 1,
+          "ts": 1795744709.105512,
+          "delta_weight": -727.5,
+          "segments": [
+            {
+              "start_ts": 1795744711.235013,
+              "end_ts": 1795744712.114347,
+              "delta_grams": -32.5
+            },
+            {
+              "start_ts": 1795744712.836336,
+              "end_ts": 1795744713.714782,
+              "delta_grams": -20.0
+            },
+            {
+              "start_ts": 1795744714.436714,
+              "end_ts": 1795744715.317338,
+              "delta_grams": -676.6666666666666
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "freezer_vision_first",
+            "reason": "freezer_vision_first_near_gate",
+            "confidence": 0.6,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937490057360684",
+                  "name": "매운오리불고기",
+                  "class_id": 2,
+                  "unit_weight": 750.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 1.0,
+              "vote_count": 90,
+              "vote_ratio": 0.22388059701492538,
+              "head_votes": 0,
+              "span_ratio": 0.5437,
+              "first_pos_ratio": 0.4127
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 20,
+              "vote_ratio": 0.04975124378109453,
+              "head_votes": 0,
+              "span_ratio": 0.1825,
+              "first_pos_ratio": 0.7976
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105827/inference/zone_1/2026-11-27_01-58-32/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105827/inference/zone_1/2026-11-27_01-58-32/side.avi"
+          },
+          "change_timestamps": [
+            1795744712.114347,
+            1795744713.714782,
+            1795744715.317338
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 2,
+                "confidence": 0.39260630607604985,
+                "vote_count": 13,
+                "vote_ratio": 0.8125,
+                "head_votes": 0,
+                "span_ratio": 0.0588,
+                "first_pos_ratio": 0.6092
+              },
+              {
+                "class_id": 6,
+                "confidence": 0.3853191137313843,
+                "vote_count": 3,
+                "vote_ratio": 0.1875,
+                "head_votes": 0,
+                "span_ratio": 0.0126,
+                "first_pos_ratio": 0.9874
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              -727.5
+            ],
+            "take_order": [
+              2,
+              6
+            ],
+            "stable_channel_deltas": [
+              -725.0
+            ]
+          },
+          "session_id": "ses-42-1795744707",
+          "seq": 0
+        },
+        {
+          "zone": 2,
+          "ts": 1795744713.714782,
+          "delta_weight": -520.0,
+          "segments": [
+            {
+              "start_ts": 1795744716.037787,
+              "end_ts": 1795744716.919559,
+              "delta_grams": 25.0
+            },
+            {
+              "start_ts": 1795744717.639624,
+              "end_ts": 1795744718.518745,
+              "delta_grams": -545.0
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "freezer_vision_first",
+            "reason": "freezer_vision_first_single",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937489843353387",
+                  "name": "오리로스",
+                  "class_id": 1,
+                  "unit_weight": 523.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 1.0,
+              "vote_count": 136,
+              "vote_ratio": 0.31554524361948955,
+              "head_votes": 6,
+              "span_ratio": 0.9186,
+              "first_pos_ratio": 0.0045
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 21,
+              "vote_ratio": 0.048723897911832945,
+              "head_votes": 0,
+              "span_ratio": 0.2939,
+              "first_pos_ratio": 0.5
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105827/inference/zone_2/2026-11-27_01-58-36/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105827/inference/zone_2/2026-11-27_01-58-36/side.avi"
+          },
+          "change_timestamps": [
+            1795744716.919559,
+            1795744718.518745
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 2,
+                "confidence": 0.39260630607604985,
+                "vote_count": 13,
+                "vote_ratio": 0.8125,
+                "head_votes": 0,
+                "span_ratio": 0.0892,
+                "first_pos_ratio": 0.4076
+              },
+              {
+                "class_id": 6,
+                "confidence": 0.3853191137313843,
+                "vote_count": 3,
+                "vote_ratio": 0.1875,
+                "head_votes": 0,
+                "span_ratio": 0.0191,
+                "first_pos_ratio": 0.9809
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              -520.0
+            ],
+            "take_order": [
+              2,
+              6
+            ],
+            "stable_channel_deltas": [
+              -520.0
+            ]
+          },
+          "session_id": "ses-42-1795744707",
+          "seq": 1
+        },
+        {
+          "zone": 3,
+          "ts": 1795744715.317338,
+          "delta_weight": -370.0,
+          "segments": [
+            {
+              "start_ts": 1795744717.639624,
+              "end_ts": 1795744718.518745,
+              "delta_grams": 120.0
+            },
+            {
+              "start_ts": 1795744720.839361,
+              "end_ts": 1795744721.71747,
+              "delta_grams": -490.0
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "vision_first_identity_partial",
+            "reason": "vision_first_identity_partial",
+            "confidence": 0.5,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937490057360684",
+                  "name": "매운오리불고기",
+                  "class_id": 2,
+                  "unit_weight": 750.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 2,
+              "confidence": 1.0,
+              "vote_count": 131,
+              "vote_ratio": 0.32425742574257427,
+              "head_votes": 5,
+              "span_ratio": 0.688,
+              "first_pos_ratio": 0.02
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 21,
+              "vote_ratio": 0.05198019801980198,
+              "head_votes": 0,
+              "span_ratio": 0.2557,
+              "first_pos_ratio": 0.3206
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_105827/inference/zone_3/2026-11-27_01-58-38/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_105827/inference/zone_3/2026-11-27_01-58-38/side.avi"
+          },
+          "change_timestamps": [
+            1795744718.518745,
+            1795744721.71747
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 2,
+                "confidence": 0.39260630607604985,
+                "vote_count": 13,
+                "vote_ratio": 0.8125,
+                "head_votes": 0,
+                "span_ratio": 0.1077,
+                "first_pos_ratio": 0.2846
+              },
+              {
+                "class_id": 6,
+                "confidence": 0.3853191137313843,
+                "vote_count": 3,
+                "vote_ratio": 0.1875,
+                "head_votes": 0,
+                "span_ratio": 0.0231,
+                "first_pos_ratio": 0.9769
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              -370.0
+            ],
+            "take_order": [
+              2,
+              6
+            ],
+            "stable_channel_deltas": [
+              -370.0
+            ]
+          },
+          "session_id": "ses-42-1795744707",
+          "seq": 2
+        }
+      ],
+      "expected_notes": [
+        "zone3:freezer_unbilled_weight_drop:unexplained=370.0g"
+      ],
+      "known_gap": "6의 취출 방향 3표는 있으나 최종 비전 후보에 없고 5·6은 무게로 구별되지 않는다. 3층 미청구 370g review."
+    },
+    {
+      "source": "ses-45-1795745037",
+      "ground_truth": {
+        "12": 1,
+        "8": 1,
+        "11": 2
+      },
+      "expected": {
+        "12": 1,
+        "11": 1
+      },
+      "expected_non_complete_zones": [
+        1,
+        3
+      ],
+      "events": [
+        {
+          "zone": 1,
+          "ts": 1795745040.481069,
+          "delta_weight": -696.6666666666666,
+          "segments": [
+            {
+              "start_ts": 1795745044.402579,
+              "end_ts": 1795745045.279693,
+              "delta_grams": 33.33333333333333
+            },
+            {
+              "start_ts": 1795745044.402579,
+              "end_ts": 1795745045.279693,
+              "delta_grams": 50.0
+            },
+            {
+              "start_ts": 1795745046.002878,
+              "end_ts": 1795745046.882351,
+              "delta_grams": -590.0
+            },
+            {
+              "start_ts": 1795745049.202827,
+              "end_ts": 1795745050.08094,
+              "delta_grams": -201.66666666666663
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "multi_tray[freezer_vision_first]",
+            "reason": "multi_tray[ch1:freezer_vision_first_combo]",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937492903644386",
+                  "name": "닭발",
+                  "class_id": 12,
+                  "unit_weight": 200.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              },
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937493392213708",
+                  "name": "한입 닭가슴살 오리지널",
+                  "class_id": 11,
+                  "unit_weight": 530.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 36,
+              "vote_ratio": 0.0728744939271255,
+              "head_votes": 0,
+              "span_ratio": 0.2991,
+              "first_pos_ratio": 0.4562
+            },
+            {
+              "class_id": 11,
+              "confidence": 1.0,
+              "vote_count": 25,
+              "vote_ratio": 0.05060728744939271,
+              "head_votes": 0,
+              "span_ratio": 0.3433,
+              "first_pos_ratio": 0.4567
+            },
+            {
+              "class_id": 8,
+              "confidence": 1.0,
+              "vote_count": 4,
+              "vote_ratio": 0.008097165991902834,
+              "head_votes": 0,
+              "span_ratio": 0.0067,
+              "first_pos_ratio": 0.4381
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_110357/inference/zone_1/2026-11-27_02-04-03/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_110357/inference/zone_1/2026-11-27_02-04-03/side.avi"
+          },
+          "change_timestamps": [
+            1795745043.680636,
+            1795745045.279693,
+            1795745046.882351,
+            1795745050.08094
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 12,
+                "confidence": 0.3899913549423218,
+                "vote_count": 6,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0264,
+                "first_pos_ratio": 0.9736
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              33.33333333333333,
+              -730.0
+            ],
+            "take_order": [
+              12
+            ],
+            "stable_channel_deltas": [
+              35.0,
+              -730.0
+            ]
+          },
+          "session_id": "ses-45-1795745037",
+          "seq": 0
+        },
+        {
+          "zone": 3,
+          "ts": 1795745040.481069,
+          "delta_weight": -1052.0,
+          "segments": [
+            {
+              "start_ts": 1795745044.402579,
+              "end_ts": 1795745045.279693,
+              "delta_grams": 55.0
+            },
+            {
+              "start_ts": 1795745046.002878,
+              "end_ts": 1795745046.882351,
+              "delta_grams": -605.0
+            },
+            {
+              "start_ts": 1795745047.602626,
+              "end_ts": 1795745048.482522,
+              "delta_grams": 90.0
+            },
+            {
+              "start_ts": 1795745049.202827,
+              "end_ts": 1795745050.08094,
+              "delta_grams": -155.0
+            },
+            {
+              "start_ts": 1795745050.803004,
+              "end_ts": 1795745051.682179,
+              "delta_grams": 70.0
+            },
+            {
+              "start_ts": 1795745050.803004,
+              "end_ts": 1795745051.682179,
+              "delta_grams": -530.0
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "multi_tray[vision_first_identity_partial,freezer_vision_first]",
+            "reason": "multi_tray[ch0:vision_first_identity_partial+ch1:freezer_vision_first_single]",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 5,
+                "product": {
+                  "product_id": "P17937492903644386",
+                  "name": "닭발",
+                  "class_id": 12,
+                  "unit_weight": 200.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 36,
+              "vote_ratio": 0.07086614173228346,
+              "head_votes": 0,
+              "span_ratio": 0.2742,
+              "first_pos_ratio": 0.4017
+            },
+            {
+              "class_id": 11,
+              "confidence": 1.0,
+              "vote_count": 25,
+              "vote_ratio": 0.04921259842519685,
+              "head_votes": 0,
+              "span_ratio": 0.3189,
+              "first_pos_ratio": 0.4087
+            },
+            {
+              "class_id": 8,
+              "confidence": 1.0,
+              "vote_count": 4,
+              "vote_ratio": 0.007874015748031496,
+              "head_votes": 0,
+              "span_ratio": 0.0062,
+              "first_pos_ratio": 0.385
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_110357/inference/zone_3/2026-11-27_02-04-03/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_110357/inference/zone_3/2026-11-27_02-04-03/side.avi"
+          },
+          "change_timestamps": [
+            1795745043.680636,
+            1795745045.279693,
+            1795745046.882351,
+            1795745048.482522,
+            1795745050.08094,
+            1795745051.682179
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 12,
+                "confidence": 0.3899913549423218,
+                "vote_count": 6,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.027,
+                "first_pos_ratio": 0.973
+              }
+            ],
+            "return_candidates": [],
+            "stabilized": true,
+            "channel_deltas": [
+              -72.0,
+              -980.0
+            ],
+            "take_order": [
+              12
+            ],
+            "stable_channel_deltas": [
+              -70.0,
+              -980.0
+            ]
+          },
+          "session_id": "ses-45-1795745037",
+          "seq": 1
+        }
+      ],
+      "expected_notes": [
+        "zone3:freezer_unbilled_weight_drop:unexplained=1052.0g"
+      ],
+      "known_gap": "8은 4표, 8+11은 게이트 밖이라 3층 미청구 1052g review. 1층 12+11만 청구."
+    },
+    {
+      "source": "ses-51-1795745697",
+      "ground_truth": {
+        "6": 1
+      },
+      "expected": {
+        "6": 1
+      },
+      "expected_non_complete_zones": [
+        2,
+        4
+      ],
+      "events": [
+        {
+          "zone": 1,
+          "ts": 1795745698.906451,
+          "delta_weight": 10.0,
+          "segments": [],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_1/2026-11-27_02-15-00/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_1/2026-11-27_02-15-00/side.avi"
+          },
+          "change_timestamps": [
+            1795745700.47567
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-51-1795745697",
+          "seq": 0
+        },
+        {
+          "zone": 2,
+          "ts": 1795745698.906451,
+          "delta_weight": -515.0,
+          "segments": [
+            {
+              "start_ts": 1795745701.196758,
+              "end_ts": 1795745702.073974,
+              "delta_grams": -360.0
+            },
+            {
+              "start_ts": 1795745702.797204,
+              "end_ts": 1795745703.676243,
+              "delta_grams": -155.0
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "freezer_vision_first",
+            "reason": "freezer_vision_first_single",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937489843353387",
+                  "name": "오리로스",
+                  "class_id": 1,
+                  "unit_weight": 523.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 38,
+              "vote_ratio": 0.11585365853658537,
+              "head_votes": 0,
+              "span_ratio": 0.4545,
+              "first_pos_ratio": 0.5409
+            },
+            {
+              "class_id": 6,
+              "confidence": 1.0,
+              "vote_count": 19,
+              "vote_ratio": 0.057926829268292686,
+              "head_votes": 0,
+              "span_ratio": 0.2133,
+              "first_pos_ratio": 0.7867
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 13,
+              "vote_ratio": 0.039634146341463415,
+              "head_votes": 0,
+              "span_ratio": 0.3682,
+              "first_pos_ratio": 0.45
+            },
+            {
+              "class_id": 5,
+              "confidence": 1.0,
+              "vote_count": 4,
+              "vote_ratio": 0.012195121951219513,
+              "head_votes": 0,
+              "span_ratio": 0.0182,
+              "first_pos_ratio": 0.7773
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_2/2026-11-27_02-15-02/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_2/2026-11-27_02-15-02/side.avi"
+          },
+          "change_timestamps": [
+            1795745702.073974,
+            1795745703.676243
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.3718620300292969,
+                "vote_count": 11,
+                "vote_ratio": 1.1,
+                "head_votes": 0,
+                "span_ratio": 0.0568,
+                "first_pos_ratio": 0.9432
+              },
+              {
+                "class_id": 1,
+                "confidence": 0.382225775718689,
+                "vote_count": 5,
+                "vote_ratio": 0.5,
+                "head_votes": 0,
+                "span_ratio": 0.0398,
+                "first_pos_ratio": 0.9602
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 12,
+                "confidence": 0.388496732711792,
+                "vote_count": 4,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0198,
+                "first_pos_ratio": 0.9802
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              -515.0
+            ],
+            "take_order": [
+              6,
+              1
+            ],
+            "stable_channel_deltas": [
+              -515.0
+            ]
+          },
+          "session_id": "ses-51-1795745697",
+          "seq": 1
+        },
+        {
+          "zone": 4,
+          "ts": 1795745702.073974,
+          "delta_weight": -370.0,
+          "segments": [
+            {
+              "start_ts": 1795745704.398056,
+              "end_ts": 1795745705.278351,
+              "delta_grams": -25.0
+            },
+            {
+              "start_ts": 1795745704.398056,
+              "end_ts": 1795745705.278351,
+              "delta_grams": 55.0
+            },
+            {
+              "start_ts": 1795745705.99887,
+              "end_ts": 1795745706.87868,
+              "delta_grams": -400.0
+            }
+          ],
+          "judgment": {
+            "status": "partial",
+            "strategy": "multi_tray[freezer_vision_first]",
+            "reason": "multi_tray[ch1:freezer_vision_first_unique_refit+full_delta_unexplained;partial_billed:ch1]",
+            "confidence": 0.8,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937491184451154",
+                  "name": "육즙고기교자",
+                  "class_id": 6,
+                  "unit_weight": 370.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 41,
+              "vote_ratio": 0.10432569974554708,
+              "head_votes": 0,
+              "span_ratio": 0.493,
+              "first_pos_ratio": 0.2837
+            },
+            {
+              "class_id": 6,
+              "confidence": 1.0,
+              "vote_count": 28,
+              "vote_ratio": 0.07124681933842239,
+              "head_votes": 0,
+              "span_ratio": 0.2679,
+              "first_pos_ratio": 0.5407
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 13,
+              "vote_ratio": 0.03307888040712468,
+              "head_votes": 0,
+              "span_ratio": 0.3767,
+              "first_pos_ratio": 0.1907
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_4/2026-11-27_02-15-05/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_4/2026-11-27_02-15-05/side.avi"
+          },
+          "change_timestamps": [
+            1795745705.278351,
+            1795745706.87868
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.3718620300292969,
+                "vote_count": 14,
+                "vote_ratio": 1.0769230769230769,
+                "head_votes": 0,
+                "span_ratio": 0.3314,
+                "first_pos_ratio": 0.6686
+              },
+              {
+                "class_id": 1,
+                "confidence": 0.382225775718689,
+                "vote_count": 5,
+                "vote_ratio": 0.38461538461538464,
+                "head_votes": 0,
+                "span_ratio": 0.0414,
+                "first_pos_ratio": 0.6864
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.35113272666931156,
+                "vote_count": 7,
+                "vote_ratio": 0.6363636363636364,
+                "head_votes": 0,
+                "span_ratio": 0.0432,
+                "first_pos_ratio": 0.9568
+              },
+              {
+                "class_id": 12,
+                "confidence": 0.388496732711792,
+                "vote_count": 4,
+                "vote_ratio": 0.36363636363636365,
+                "head_votes": 0,
+                "span_ratio": 0.0247,
+                "first_pos_ratio": 0.8951
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              -25.0,
+              -345.0
+            ],
+            "take_order": [
+              6,
+              1
+            ],
+            "stable_channel_deltas": [
+              -25.0,
+              -345.0
+            ]
+          },
+          "session_id": "ses-51-1795745697",
+          "seq": 2
+        },
+        {
+          "zone": 2,
+          "ts": 1795745705.278351,
+          "delta_weight": 520.0,
+          "segments": [
+            {
+              "start_ts": 1795745707.599844,
+              "end_ts": 1795745708.478827,
+              "delta_grams": 130.0
+            },
+            {
+              "start_ts": 1795745709.200696,
+              "end_ts": 1795745710.07846,
+              "delta_grams": 390.0
+            }
+          ],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "forced_final",
+            "reason": "forced_final_no_match",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 12,
+              "confidence": 1.0,
+              "vote_count": 41,
+              "vote_ratio": 0.12094395280235988,
+              "head_votes": 4,
+              "span_ratio": 0.4711,
+              "first_pos_ratio": 0.0311
+            },
+            {
+              "class_id": 6,
+              "confidence": 1.0,
+              "vote_count": 28,
+              "vote_ratio": 0.08259587020648967,
+              "head_votes": 0,
+              "span_ratio": 0.2557,
+              "first_pos_ratio": 0.28
+            },
+            {
+              "class_id": 1,
+              "confidence": 1.0,
+              "vote_count": 12,
+              "vote_ratio": 0.035398230088495575,
+              "head_votes": 2,
+              "span_ratio": 0.2933,
+              "first_pos_ratio": 0.0089
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_2/2026-11-27_02-15-08/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_111457/inference/zone_2/2026-11-27_02-15-08/side.avi"
+          },
+          "change_timestamps": [
+            1795745708.478827,
+            1795745710.07846
+          ],
+          "freezer_return": {
+            "candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.35113272666931156,
+                "vote_count": 7,
+                "vote_ratio": 0.6363636363636364
+              },
+              {
+                "class_id": 12,
+                "confidence": 0.388496732711792,
+                "vote_count": 4,
+                "vote_ratio": 0.36363636363636365
+              }
+            ],
+            "stabilized": true,
+            "source": "return_direction"
+          },
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.3718620300292969,
+                "vote_count": 14,
+                "vote_ratio": 1.0769230769230769,
+                "head_votes": 0,
+                "span_ratio": 0.4706,
+                "first_pos_ratio": 0.5294
+              },
+              {
+                "class_id": 1,
+                "confidence": 0.382225775718689,
+                "vote_count": 5,
+                "vote_ratio": 0.38461538461538464,
+                "head_votes": 0,
+                "span_ratio": 0.0588,
+                "first_pos_ratio": 0.5546
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 6,
+                "confidence": 0.35113272666931156,
+                "vote_count": 7,
+                "vote_ratio": 0.6363636363636364,
+                "head_votes": 0,
+                "span_ratio": 0.0625,
+                "first_pos_ratio": 0.9375
+              },
+              {
+                "class_id": 12,
+                "confidence": 0.388496732711792,
+                "vote_count": 4,
+                "vote_ratio": 0.36363636363636365,
+                "head_votes": 0,
+                "span_ratio": 0.0357,
+                "first_pos_ratio": 0.8482
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              520.0
+            ],
+            "take_order": [
+              6,
+              1
+            ],
+            "stable_channel_deltas": [
+              520.0
+            ]
+          },
+          "session_id": "ses-51-1795745697",
+          "seq": 3
+        }
+      ],
+      "expected_notes": [
+        "zone2:freezer_return_same_floor_weight:vision=weight_mismatch"
+      ],
+      "known_gap": ""
+    },
+    {
+      "source": "ses-60-1795746514",
+      "ground_truth": {
+        "8": 1
+      },
+      "expected": {
+        "8": 1
+      },
+      "expected_non_complete_zones": [
+        1
+      ],
+      "events": [
+        {
+          "zone": 1,
+          "ts": 1795746520.755402,
+          "delta_weight": -490.625,
+          "segments": [
+            {
+              "start_ts": 1795746522.358735,
+              "end_ts": 1795746523.239145,
+              "delta_grams": 115.0
+            },
+            {
+              "start_ts": 1795746523.960115,
+              "end_ts": 1795746524.839331,
+              "delta_grams": -615.0
+            }
+          ],
+          "judgment": {
+            "status": "complete",
+            "strategy": "multi_tray[freezer_vision_first]",
+            "reason": "multi_tray[ch1:freezer_vision_first_single]",
+            "confidence": 1.0,
+            "products": [
+              {
+                "count": 1,
+                "product": {
+                  "product_id": "P17937492280276406",
+                  "name": "치킨너겟",
+                  "class_id": 8,
+                  "unit_weight": 500.0,
+                  "unit_price": 5,
+                  "stock_qty": 12
+                }
+              }
+            ]
+          },
+          "status": "ok",
+          "vision_candidates": [
+            {
+              "class_id": 4,
+              "confidence": 1.0,
+              "vote_count": 21,
+              "vote_ratio": 0.051094890510948905,
+              "head_votes": 0,
+              "span_ratio": 0.0622,
+              "first_pos_ratio": 0.5822
+            },
+            {
+              "class_id": 8,
+              "confidence": 1.0,
+              "vote_count": 6,
+              "vote_ratio": 0.014598540145985401,
+              "head_votes": 0,
+              "span_ratio": 0.0476,
+              "first_pos_ratio": 0.5378
+            }
+          ],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_112834/inference/zone_1/2026-11-27_02-28-43/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_112834/inference/zone_1/2026-11-27_02-28-43/side.avi"
+          },
+          "change_timestamps": [
+            1795746523.239145,
+            1795746524.839331
+          ],
+          "freezer_return": null,
+          "freezer_movement": {
+            "take_candidates": [
+              {
+                "class_id": 4,
+                "confidence": 0.3715280055999756,
+                "vote_count": 4,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0296,
+                "first_pos_ratio": 0.9704
+              }
+            ],
+            "return_candidates": [
+              {
+                "class_id": 4,
+                "confidence": 0.36848847866058354,
+                "vote_count": 6,
+                "vote_ratio": 1.0,
+                "head_votes": 0,
+                "span_ratio": 0.0429,
+                "first_pos_ratio": 0.9571
+              }
+            ],
+            "stabilized": true,
+            "channel_deltas": [
+              9.375,
+              -500.0
+            ],
+            "take_order": [
+              4
+            ],
+            "stable_channel_deltas": [
+              10.0,
+              -500.0
+            ]
+          },
+          "session_id": "ses-60-1795746514",
+          "seq": 0
+        },
+        {
+          "zone": 1,
+          "ts": 1795746596.864133,
+          "delta_weight": 21.666666666666668,
+          "segments": [
+            {
+              "start_ts": 1795746599.187152,
+              "end_ts": 1795746600.066616,
+              "delta_grams": 21.666666666666668
+            }
+          ],
+          "judgment": {
+            "status": "no_detection",
+            "strategy": "low_weight_skip",
+            "reason": "below_min_weight_change",
+            "confidence": 0.0,
+            "products": []
+          },
+          "status": "ok",
+          "vision_candidates": [],
+          "video_paths": {
+            "top": "/data/app-data/Codes/Edge_Environment/20261127_112834/inference/zone_1/2026-11-27_02-30-00/top.avi",
+            "side": "/data/app-data/Codes/Edge_Environment/20261127_112834/inference/zone_1/2026-11-27_02-30-00/side.avi"
+          },
+          "change_timestamps": [
+            1795746600.066616
+          ],
+          "freezer_return": null,
+          "freezer_movement": null,
+          "session_id": "ses-60-1795746514",
+          "seq": 1
+        }
+      ],
+      "expected_notes": [
+        "freezer_close_gate_failed:zone1:keep_incremental",
+        "zone1:freezer_close_channel_verified:keep=P17937492280276406=1"
+      ],
+      "known_gap": ""
+    }
+  ]
+}

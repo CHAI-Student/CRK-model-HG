@@ -1,4 +1,4 @@
-"""냉동 CLOSE 보완 (2026-11-26, yoona.md #freezer-20261126).
+"""냉동 CLOSE 보완 (yoona.md #freezer-20261126, #freezer-review-20261127).
 
 2026-11-25 실기 6세션 검토에서 나온 정산 단계 보완이다. 모두 냉동 프로파일
 (weight_is_discriminative=False)에만 적용하고, 조건이 맞지 않으면 이벤트를 그대로 둔다.
@@ -10,9 +10,12 @@
 - ⑦ fold_contact_release: 반납 직후 같은 층의 작은 감소(손 떼기)를 반납 무게에 합친다.
 - ⑧ recover_partial_count: 정체성만 보존한 count=1 PARTIAL의 개수를 층 최종 무게로 다시 센다.
 - ④ masked_movement_zones: 순변화가 작아도 상품 크기 하강·상승이 모두 있던 층을 review로 올린다.
+- suppress_unsupported_multi_counts: 취출 방향·최다 득표 어느 쪽에도 없는 SKU의 다개 청구를 뺀다.
+- channel_verified_complete: 상품 채널로 확인된 유일한 COMPLETE를 후속 잡음 때문에 바꾸지 않는다.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
@@ -36,6 +39,84 @@ def _is_freezer(profiles: Mapping[int, SensorProfile], default: SensorProfile, z
 def _small_change(profile: SensorProfile) -> float:
     """추론 대상이 아닌 작은 변화 기준 (냉동 파일럿 50g)."""
     return profile.min_trigger_delta_grams or profile.min_weight_change_grams
+
+
+def suppress_unsupported_multi_counts(
+    events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
+    default: SensorProfile, notes: list[str],
+) -> tuple[list[TriggerEvent], set[int]]:
+    """취출 방향 근거가 있는데 그 방향에도, 비전 최다 득표에도 없는 SKU의 ×n을 뺀다.
+
+    냉동의 무게 적합이 약한 작은 상품 여러 개를 선택한 경우(ses-33·41)다.
+    방향 기록이 없는 구 이벤트와 실제 취출 방향/최다 득표 SKU의 다개 청구는 유지한다.
+    빠진 무게는 기존 freezer_unbilled_weight_drop으로 드러낸다. 바꾼 층도 반환해
+    마지막 CLOSE 재solve가 무게 조합으로 제거한 청구를 되살리지 않게 한다.
+    """
+    out = []
+    preserved: set[int] = set()
+    for e in events:
+        m = e.freezer_movement
+        if (e.status != "ok" or not _is_freezer(profiles, default, e.zone)
+                or e.delta_weight >= 0 or m is None or not e.judgment.products):
+            out.append(e)
+            continue
+        take_classes = {c.class_id for c in m.take_candidates
+                        if c.class_id > 0 and c.vote_count >= 3}
+        if not take_classes:
+            out.append(e)
+            continue
+        top_votes = max((c.vote_count for c in e.vision_candidates), default=0)
+        top_classes = {c.class_id for c in e.vision_candidates if c.vote_count == top_votes}
+        unsupported = tuple(pc for pc in e.judgment.products
+                            if pc.count >= 2 and pc.product.class_id not in take_classes
+                            and pc.product.class_id not in top_classes)
+        if not unsupported:
+            out.append(e)
+            continue
+        for pc in unsupported:
+            notes.append(f"zone{e.zone}:freezer_multi_count_unsupported:"
+                         f"class{pc.product.class_id}x{pc.count}:trigger_ts={e.ts:.3f}")
+        remaining = tuple(pc for pc in e.judgment.products if pc not in unsupported)
+        preserved.add(e.zone)
+        out.append(replace(e, judgment=replace(
+            e.judgment, products=remaining,
+            status=JudgmentStatus.PARTIAL if remaining else JudgmentStatus.NO_DETECTION,
+            reason=(e.judgment.reason or "") + "+freezer_multi_count_unsupported",
+        )))
+    return out, preserved
+
+
+def channel_verified_complete(
+    events: Sequence[TriggerEvent], profile: SensorProfile,
+    product: ActiveProduct, count: int, *, count_unit_slack: float,
+) -> bool:
+    """층의 유일한 COMPLETE 청구가 상품 채널로 확인되고 나머지가 저무게 스킵뿐이다.
+
+    CLOSE 층 순변화에 작은 채널/후속 흔들림이 섞여 게이트를 벗어나도 이 판정을
+    다른 종이나 조합으로 바꾸지 않는다(ses-60). 층간 보정 여부는 호출측이 확인한다.
+    """
+    if profile.weight_is_discriminative:
+        return False
+    claims = [e for e in events if e.judgment.products]
+    if len(claims) != 1:
+        return False
+    e = claims[0]
+    j, m = e.judgment, e.freezer_movement
+    if (e.status != "ok" or e.delta_weight >= 0 or j.status is not JudgmentStatus.COMPLETE
+            or "refit" in (j.reason or "") or "near_gate" in (j.reason or "")
+            or len(j.products) != 1 or j.products[0].product.product_id != product.product_id
+            or j.products[0].count != count or m is None or not m.stabilized):
+        return False
+    if any(other is not e and (other.status != "ok"
+                              or other.judgment.reason != "below_min_weight_change")
+           for other in events):
+        return False
+    if not all(math.isfinite(d) for d in m.channel_deltas):
+        return False
+    major = [d for d in m.channel_deltas if abs(d) >= _small_change(profile)]
+    gate_n = profile.count_gate + count_unit_slack * max(0, count - 1)
+    return (len(major) == 1 and major[0] < 0
+            and abs(-major[0] - product.unit_weight * count) <= gate_n)
 
 
 def has_masked_movement(segments: Sequence[WeightSegment], floor: float) -> bool:

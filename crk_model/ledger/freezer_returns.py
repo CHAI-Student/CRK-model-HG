@@ -239,26 +239,34 @@ def _allocate(
 # ---- 같은 층 반납 보완 (2026-11-25, 로드셀 무게 안정화 판단 이후) ----
 # 비전이 반납 SKU를 정하지 못한 경우(정체성 없음·모호)에만 같은 층 취출 이력 +
 # 실측 무게로 보완한다. 비전이 다른 SKU를 뚜렷하게 본 no_prior_take(같은 무게라도
-# 무게로 정체성을 가를 수 없다), 본 SKU의 취출 무게가 반증된 weight_mismatch,
-# 반납 무게가 아직 안정되지 않은 not_stabilized는 대상이 아니다 (기존처럼 미해결·검토).
-_SAME_FLOOR_FALLBACK_REASONS = frozenset({"missing_identity", "ambiguous_identity"})
+# 무게로 정체성을 가를 수 없다), 안정화 미완료는 대상이 아니다.
+# weight_mismatch는 반증된 반납 방향 SKU를 제외하고 다른 SKU의 영상 관측이 있어야 한다.
+_SAME_FLOOR_FALLBACK_REASONS = frozenset({
+    "missing_identity", "ambiguous_identity", "weight_mismatch",
+})
 
 
 def match_same_floor_return(
     evidence: FreezerReturnEvidence, delta: float, zone: int,
     lots: Sequence[TakeLot], tolerance: float, reason: str,
+    observed: set[int] | None = None,
 ) -> list[tuple[TakeLot, int]]:
     """같은 층의 남은 취출 중 실측 무게가 맞는 SKU가 정확히 하나면 그 SKU로 차감한다.
 
     - 같은 층 취출만 본다. 다른 층 반납은 기존 비전 연결만 쓴다.
     - 무게가 맞는 SKU가 둘 이상(같은 무게 SKU 등)이거나 개수가 갈리면 확정하지 않는다.
-    - 영상에 후보가 관측됐는데 맞는 SKU가 그중에 없으면 확정하지 않는다.
+    - 정체성 없음·모호에서는 영상에 다른 후보만 보였으면 확정하지 않는다.
+    - weight_mismatch에서는 반납 후보 SKU 자체를 재사용하지 않는다. 남은 유일한 적합
+      SKU가 이번 영상에 3표 이상 보였을 때만 보완한다(observed는 호출측이 걸러 전달).
     """
     if reason not in _SAME_FLOOR_FALLBACK_REASONS or not evidence.stabilized:
         return []
     if not math.isfinite(delta) or delta <= 0:
         return []
-    same_floor = [lot for lot in lots if lot.zone == zone and lot.remaining > 0]
+    rejected = ({c.class_id for c in evidence.candidates}
+                if reason == "weight_mismatch" else set())
+    same_floor = [lot for lot in lots if lot.zone == zone and lot.remaining > 0
+                  and lot.product.class_id not in rejected]
     fits = []
     for cid in sorted({lot.product.class_id for lot in same_floor}):
         allocation, fit_reason = _allocate(cid, delta, zone, same_floor, tolerance)
@@ -269,6 +277,8 @@ def match_same_floor_return(
     if len(fits) != 1:
         return []
     cid, allocation = fits[0]
+    if reason == "weight_mismatch":
+        return allocation if cid in (observed or ()) else []
     visible = {c.class_id for c in evidence.candidates if c.class_id > 0 and c.confidence > 0}
     if visible and cid not in visible:
         return []
