@@ -1,0 +1,806 @@
+{
+  "session_count": 50,
+  "label_units": 117,
+  "vision_units": 115,
+  "notes": [
+    "Sources: 2026-11-12 to 2026-11-30 user action descriptions in yoona.md, fixture stories, and current chat.",
+    "Gross takes including returned items. One unit is a session/actual take zone/class; repeated identical units in that zone count once.",
+    "Only triggers with a >=50g drop, a >=100g falling segment, or a >=50g falling channel in the true zone are pooled.",
+    "Candidate presence is any archived vision_candidates entry of the true class across relevant triggers in its true take zone.",
+    "No-vision pipeline skips are excluded from visual denominators. Not a current-model rerun or bbox classification accuracy.",
+    "Duck subtype at ses-2-1794472980/z4, dumpling type at ses-7-1795671117/z1, and weight-inferred class 12 at ses-3-1795673059/z2 are excluded.",
+    "Two archives with uncertain action labels, ses-1-1794471430 and ses-3-1795670834, are excluded. The other 50 local archives contain at least one confirmed take label.",
+    "Pre-entry movement diagnostics and saved post-entry detections differ. No raw confidence inferred from aggregate confidence."
+  ],
+  "summary": [
+    {
+      "class_id": 10,
+      "product": "닭가슴살 청양",
+      "cases": 11,
+      "pipeline_skipped": 0,
+      "missing_candidates": 8,
+      "missing_percent": 72.7,
+      "take_evidence_units": 11,
+      "missing_take_direction": 9,
+      "missing_cases": [
+        "ses-1-1795055066/z4",
+        "ses-3-1795594851/z3",
+        "ses-1-1795659665/z3",
+        "ses-3-1795673059/z3",
+        "ses-1-1795682705/z2",
+        "ses-4-1795673607/z3",
+        "ses-41-1795744489/z2",
+        "ses-4-1796000100/z2"
+      ],
+      "missing_reason_counts": {
+        "pre_entry_observed_post_entry_absent": 6,
+        "share": 1,
+        "ratio": 1
+      }
+    },
+    {
+      "class_id": 1,
+      "product": "오리로스",
+      "cases": 12,
+      "pipeline_skipped": 0,
+      "missing_candidates": 3,
+      "missing_percent": 25.0,
+      "take_evidence_units": 12,
+      "missing_take_direction": 5,
+      "missing_cases": [
+        "ses-1-1795055066/z3",
+        "ses-5-1795593345/z4",
+        "ses-11-1795686352/z2"
+      ],
+      "missing_reason_counts": {
+        "share": 3
+      }
+    },
+    {
+      "class_id": 6,
+      "product": "육즙고기교자",
+      "cases": 9,
+      "pipeline_skipped": 0,
+      "missing_candidates": 2,
+      "missing_percent": 22.2,
+      "take_evidence_units": 9,
+      "missing_take_direction": 1,
+      "missing_cases": [
+        "ses-2-1795594482/z3",
+        "ses-42-1795744707/z3"
+      ],
+      "missing_reason_counts": {
+        "pre_entry_observed_post_entry_absent": 1,
+        "share": 1
+      }
+    },
+    {
+      "class_id": 5,
+      "product": "땡초고기교자",
+      "cases": 1,
+      "pipeline_skipped": 0,
+      "missing_candidates": 1,
+      "missing_percent": 100.0,
+      "take_evidence_units": 1,
+      "missing_take_direction": 1,
+      "missing_cases": [
+        "ses-1-1795061395/z1"
+      ],
+      "missing_reason_counts": {
+        "share": 1
+      }
+    },
+    {
+      "class_id": 2,
+      "product": "매운오리불고기",
+      "cases": 6,
+      "pipeline_skipped": 0,
+      "missing_candidates": 1,
+      "missing_percent": 16.7,
+      "take_evidence_units": 6,
+      "missing_take_direction": 2,
+      "missing_cases": [
+        "ses-8-1795594034/z1"
+      ],
+      "missing_reason_counts": {
+        "pre_entry_observed_post_entry_absent": 1
+      }
+    },
+    {
+      "class_id": 12,
+      "product": "닭발",
+      "cases": 8,
+      "pipeline_skipped": 0,
+      "missing_candidates": 1,
+      "missing_percent": 12.5,
+      "take_evidence_units": 8,
+      "missing_take_direction": 2,
+      "missing_cases": [
+        "ses-1-1795061395/z2"
+      ],
+      "missing_reason_counts": {
+        "share": 1
+      }
+    },
+    {
+      "class_id": 7,
+      "product": "용가리치킨",
+      "cases": 14,
+      "pipeline_skipped": 0,
+      "missing_candidates": 1,
+      "missing_percent": 7.1,
+      "take_evidence_units": 14,
+      "missing_take_direction": 7,
+      "missing_cases": [
+        "ses-1-1795661722/z5"
+      ],
+      "missing_reason_counts": {
+        "share": 1
+      }
+    },
+    {
+      "class_id": 8,
+      "product": "치킨너겟",
+      "cases": 16,
+      "pipeline_skipped": 0,
+      "missing_candidates": 1,
+      "missing_percent": 6.2,
+      "take_evidence_units": 16,
+      "missing_take_direction": 5,
+      "missing_cases": [
+        "ses-1-1795659665/z2"
+      ],
+      "missing_reason_counts": {
+        "pre_entry_observed_post_entry_absent": 1
+      }
+    },
+    {
+      "class_id": 3,
+      "product": "대패오리불고기",
+      "cases": 6,
+      "pipeline_skipped": 0,
+      "missing_candidates": 0,
+      "missing_percent": 0.0,
+      "take_evidence_units": 6,
+      "missing_take_direction": 0,
+      "missing_cases": [],
+      "missing_reason_counts": {}
+    },
+    {
+      "class_id": 4,
+      "product": "핫도그",
+      "cases": 10,
+      "pipeline_skipped": 1,
+      "missing_candidates": 0,
+      "missing_percent": 0.0,
+      "take_evidence_units": 10,
+      "missing_take_direction": 0,
+      "missing_cases": [],
+      "missing_reason_counts": {}
+    },
+    {
+      "class_id": 9,
+      "product": "삼계탕",
+      "cases": 6,
+      "pipeline_skipped": 0,
+      "missing_candidates": 0,
+      "missing_percent": 0.0,
+      "take_evidence_units": 6,
+      "missing_take_direction": 1,
+      "missing_cases": [],
+      "missing_reason_counts": {}
+    },
+    {
+      "class_id": 11,
+      "product": "닭가슴살 오리지널",
+      "cases": 16,
+      "pipeline_skipped": 1,
+      "missing_candidates": 0,
+      "missing_percent": 0.0,
+      "take_evidence_units": 16,
+      "missing_take_direction": 7,
+      "missing_cases": [],
+      "missing_reason_counts": {}
+    }
+  ],
+  "ground_truth_labels": [
+    {
+      "session": "ses-1-1794472933",
+      "zone": 3,
+      "class_id": 4
+    },
+    {
+      "session": "ses-1-1794472933",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-2-1794472980",
+      "zone": 3,
+      "class_id": 4
+    },
+    {
+      "session": "ses-3-1794473065",
+      "zone": 2,
+      "class_id": 4
+    },
+    {
+      "session": "ses-4-1794473128",
+      "zone": 5,
+      "class_id": 4
+    },
+    {
+      "session": "ses-2-1794789461",
+      "zone": 1,
+      "class_id": 8
+    },
+    {
+      "session": "ses-2-1794789461",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-2-1794789461",
+      "zone": 5,
+      "class_id": 10
+    },
+    {
+      "session": "ses-4-1794795619",
+      "zone": 1,
+      "class_id": 8
+    },
+    {
+      "session": "ses-4-1794795619",
+      "zone": 2,
+      "class_id": 12
+    },
+    {
+      "session": "ses-4-1794795619",
+      "zone": 2,
+      "class_id": 7
+    },
+    {
+      "session": "ses-5-1794795995",
+      "zone": 1,
+      "class_id": 12
+    },
+    {
+      "session": "ses-5-1794795995",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-6-1794796052",
+      "zone": 4,
+      "class_id": 4
+    },
+    {
+      "session": "ses-6-1794796052",
+      "zone": 2,
+      "class_id": 7
+    },
+    {
+      "session": "ses-3-1794808045",
+      "zone": 3,
+      "class_id": 9
+    },
+    {
+      "session": "ses-3-1794808045",
+      "zone": 1,
+      "class_id": 1
+    },
+    {
+      "session": "ses-3-1794808045",
+      "zone": 1,
+      "class_id": 8
+    },
+    {
+      "session": "ses-1-1794812134",
+      "zone": 2,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1794812134",
+      "zone": 2,
+      "class_id": 12
+    },
+    {
+      "session": "ses-1-1794812134",
+      "zone": 4,
+      "class_id": 1
+    },
+    {
+      "session": "ses-2-1794812242",
+      "zone": 1,
+      "class_id": 1
+    },
+    {
+      "session": "ses-2-1794812242",
+      "zone": 3,
+      "class_id": 3
+    },
+    {
+      "session": "ses-1-1795055066",
+      "zone": 4,
+      "class_id": 4
+    },
+    {
+      "session": "ses-1-1795055066",
+      "zone": 4,
+      "class_id": 10
+    },
+    {
+      "session": "ses-1-1795055066",
+      "zone": 3,
+      "class_id": 1
+    },
+    {
+      "session": "ses-2-1795055845",
+      "zone": 1,
+      "class_id": 3
+    },
+    {
+      "session": "ses-2-1795055845",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-2-1795055845",
+      "zone": 5,
+      "class_id": 9
+    },
+    {
+      "session": "ses-1-1795061395",
+      "zone": 1,
+      "class_id": 5
+    },
+    {
+      "session": "ses-1-1795061395",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-1-1795061395",
+      "zone": 2,
+      "class_id": 12
+    },
+    {
+      "session": "ses-2-1795062111",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-2-1795062111",
+      "zone": 1,
+      "class_id": 2
+    },
+    {
+      "session": "ses-2-1795062111",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-3-1795062865",
+      "zone": 4,
+      "class_id": 10
+    },
+    {
+      "session": "ses-4-1795064208",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-3-1795592912",
+      "zone": 1,
+      "class_id": 11
+    },
+    {
+      "session": "ses-3-1795592912",
+      "zone": 4,
+      "class_id": 4
+    },
+    {
+      "session": "ses-4-1795593217",
+      "zone": 1,
+      "class_id": 3
+    },
+    {
+      "session": "ses-4-1795593217",
+      "zone": 4,
+      "class_id": 11
+    },
+    {
+      "session": "ses-7-1795593955",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-7-1795593955",
+      "zone": 1,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1795594411",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-1-1795594411",
+      "zone": 2,
+      "class_id": 12
+    },
+    {
+      "session": "ses-1-1795594411",
+      "zone": 5,
+      "class_id": 9
+    },
+    {
+      "session": "ses-5-1795593345",
+      "zone": 2,
+      "class_id": 3
+    },
+    {
+      "session": "ses-5-1795593345",
+      "zone": 1,
+      "class_id": 2
+    },
+    {
+      "session": "ses-5-1795593345",
+      "zone": 4,
+      "class_id": 1
+    },
+    {
+      "session": "ses-6-1795593508",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-6-1795593508",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-8-1795594034",
+      "zone": 1,
+      "class_id": 2
+    },
+    {
+      "session": "ses-8-1795594034",
+      "zone": 1,
+      "class_id": 3
+    },
+    {
+      "session": "ses-8-1795594034",
+      "zone": 4,
+      "class_id": 7
+    },
+    {
+      "session": "ses-2-1795594482",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-2-1795594482",
+      "zone": 1,
+      "class_id": 11
+    },
+    {
+      "session": "ses-2-1795594482",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-2-1795594482",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-3-1795594851",
+      "zone": 2,
+      "class_id": 6
+    },
+    {
+      "session": "ses-3-1795594851",
+      "zone": 3,
+      "class_id": 3
+    },
+    {
+      "session": "ses-3-1795594851",
+      "zone": 3,
+      "class_id": 10
+    },
+    {
+      "session": "ses-3-1795594851",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-1-1795659665",
+      "zone": 3,
+      "class_id": 10
+    },
+    {
+      "session": "ses-1-1795659665",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-1-1795668469",
+      "zone": 5,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1795668469",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-1-1795670038",
+      "zone": 2,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1795670038",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-7-1795671117",
+      "zone": 4,
+      "class_id": 4
+    },
+    {
+      "session": "ses-7-1795671117",
+      "zone": 4,
+      "class_id": 12
+    },
+    {
+      "session": "ses-1-1795661722",
+      "zone": 2,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1795661722",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-1-1795676588",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-1-1795676588",
+      "zone": 2,
+      "class_id": 10
+    },
+    {
+      "session": "ses-1-1795676588",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1795676588",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-3-1795673059",
+      "zone": 1,
+      "class_id": 2
+    },
+    {
+      "session": "ses-3-1795673059",
+      "zone": 3,
+      "class_id": 10
+    },
+    {
+      "session": "ses-1-1795681459",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-1-1795681459",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-1-1795682705",
+      "zone": 2,
+      "class_id": 10
+    },
+    {
+      "session": "ses-1-1795682705",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-2-1795684642",
+      "zone": 2,
+      "class_id": 11
+    },
+    {
+      "session": "ses-2-1795684642",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-8-1795685730",
+      "zone": 1,
+      "class_id": 12
+    },
+    {
+      "session": "ses-8-1795685730",
+      "zone": 1,
+      "class_id": 8
+    },
+    {
+      "session": "ses-8-1795685730",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-9-1795685842",
+      "zone": 1,
+      "class_id": 2
+    },
+    {
+      "session": "ses-9-1795685842",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-10-1795685937",
+      "zone": 1,
+      "class_id": 8
+    },
+    {
+      "session": "ses-10-1795685937",
+      "zone": 4,
+      "class_id": 4
+    },
+    {
+      "session": "ses-10-1795685937",
+      "zone": 5,
+      "class_id": 9
+    },
+    {
+      "session": "ses-11-1795686352",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-4-1795673607",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-4-1795673607",
+      "zone": 3,
+      "class_id": 10
+    },
+    {
+      "session": "ses-4-1795673607",
+      "zone": 2,
+      "class_id": 8
+    },
+    {
+      "session": "ses-33-1795743188",
+      "zone": 5,
+      "class_id": 9
+    },
+    {
+      "session": "ses-36-1795743822",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-36-1795743822",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-37-1795744010",
+      "zone": 5,
+      "class_id": 9
+    },
+    {
+      "session": "ses-37-1795744010",
+      "zone": 5,
+      "class_id": 7
+    },
+    {
+      "session": "ses-41-1795744489",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-41-1795744489",
+      "zone": 2,
+      "class_id": 10
+    },
+    {
+      "session": "ses-41-1795744489",
+      "zone": 4,
+      "class_id": 4
+    },
+    {
+      "session": "ses-42-1795744707",
+      "zone": 1,
+      "class_id": 2
+    },
+    {
+      "session": "ses-42-1795744707",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-42-1795744707",
+      "zone": 3,
+      "class_id": 6
+    },
+    {
+      "session": "ses-45-1795745037",
+      "zone": 1,
+      "class_id": 12
+    },
+    {
+      "session": "ses-45-1795745037",
+      "zone": 1,
+      "class_id": 11
+    },
+    {
+      "session": "ses-45-1795745037",
+      "zone": 3,
+      "class_id": 8
+    },
+    {
+      "session": "ses-45-1795745037",
+      "zone": 3,
+      "class_id": 11
+    },
+    {
+      "session": "ses-51-1795745697",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-51-1795745697",
+      "zone": 4,
+      "class_id": 6
+    },
+    {
+      "session": "ses-60-1795746514",
+      "zone": 1,
+      "class_id": 8
+    },
+    {
+      "session": "ses-4-1796000100",
+      "zone": 2,
+      "class_id": 1
+    },
+    {
+      "session": "ses-4-1796000100",
+      "zone": 2,
+      "class_id": 10
+    },
+    {
+      "session": "ses-4-1796000100",
+      "zone": 4,
+      "class_id": 4
+    }
+  ],
+  "ranking_min_cases": 3,
+  "ranking_products": [
+    10,
+    1,
+    6,
+    2,
+    12,
+    7,
+    8
+  ],
+  "data_scope_ko": "11-12~11-30 사용자 설명에서 실제 취출 상품과 층을 확인한 50세션. 반납된 상품도 취출 평가에 포함. 동일 세션·층·상품은 한 건이며 물리적 상품 개수가 아니다. 117건 중 영상 추론을 건너뛴 2건을 제외한 115건으로 집계. 정답 미확정 3항목과 미확정 2세션은 제외.",
+  "metric_ko": "실제 취출층의 취출 관련 트리거 중 정답 상품이 저장 vision_candidates에 한 번이라도 있으면 후보 확보, 없으면 누락. 후보 누락 건수 내림차순이며 동률은 누락률 순으로 표시. 표본 3건 미만은 별도 표시. bbox 정답 정확도나 최신 모델 재추론 성능이 아니다. confidence·움직임·비율 필터의 영향을 포함한다.",
+  "confidence_interpretation_ko": "pre_entry_observed_post_entry_absent는 이동 진단에 검출 흔적이 있으나 동일 진입 문턱을 적용하는 프레임 기록과 투표 표가 모두 없는 경우다. 코드 경로상 진입 confidence 컷 영향으로 해석하되, 탈락한 원 confidence 값과 당시 문턱값은 기록되지 않아 수치 보정에는 사용할 수 없다."
+}

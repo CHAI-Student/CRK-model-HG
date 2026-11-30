@@ -162,6 +162,11 @@ class TestSessionArchiveOnFinalize:
         assert 1 in candidate_ids
         assert "trace" in trig
         assert "yolo_calls" in trig["trace"]
+        assert trig["trace"]["active_products"] == open_payload(cola)["active_products"]
+        assert trig["trace"]["loadcell_samples"] == [
+            {"ts": s.ts, "values": list(s.values)} for s in trigger_payload()["loadcells"]
+        ]
+        assert [e["channel"] for e in trig["trace"]["channel_weight_events"]] == [0]
 
     def test_error_session_archived_with_status_error(self, tmp_path, cola):
         svc, archive = make_service(tmp_path, detector=FakeDetector(error=RuntimeError("gpu")))

@@ -128,6 +128,23 @@ def _trace_to_dict(trace: TriggerTrace | None) -> dict:
     }
     if trace.decision_coordinate_origin is not None:
         out["decision_coordinate_origin"] = trace.decision_coordinate_origin
+    if trace.active_products:
+        out["active_products"] = [
+            {"product_id": p.product_id, "name": p.name, "class_id": p.class_id,
+             "unit_weight": p.unit_weight, "unit_price": p.unit_price, "stock_qty": p.stock_qty}
+            for p in trace.active_products
+        ]
+    if trace.loadcell_samples:
+        out["loadcell_samples"] = [
+            {"ts": s.ts, "values": list(s.values)} for s in trace.loadcell_samples
+        ]
+    if trace.channel_weight_events:
+        out["channel_weight_events"] = [
+            {"channel": e.channel, "delta_grams": e.delta_grams,
+             "segments": [{"start_ts": s.start_ts, "end_ts": s.end_ts,
+                           "delta_grams": s.delta_grams} for s in e.segments]}
+            for e in trace.channel_weight_events
+        ]
     # 프레임별 bbox 기록 (MODEL__SESSION__SAVE_DETECTIONS opt-in) — off일 때는
     # 키 자체를 넣지 않아 기존 아카이브 포맷을 그대로 유지한다. 판정 기여
     # 검출(진입 conf 통과)만 담긴다 — render-session CLI가 video_paths의

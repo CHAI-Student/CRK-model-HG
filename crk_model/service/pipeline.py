@@ -120,6 +120,9 @@ class TriggerTrace:
     freezer_return: FreezerReturnEvidence | None = None
     freezer_movement: FreezerMovementEvidence | None = None
     directional_take_order: tuple[int, ...] = ()
+    active_products: tuple[ActiveProduct, ...] = ()  # 판정 당시 등록무게·재고 스냅샷
+    loadcell_samples: tuple[LoadcellSample, ...] = ()
+    channel_weight_events: tuple[ChannelWeightEvent, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -257,6 +260,8 @@ class TriggerPipeline:
         profile = self._profiles.get(req.zone, self._default_profile)
         snapshot = self._snapshots.snapshot()
         trace = TriggerTrace(
+            active_products=snapshot.products,
+            loadcell_samples=tuple(req.loadcells),
             decision_coordinate_origin=(
                 "bottom_left" if not profile.weight_is_discriminative else None
             )
@@ -274,6 +279,7 @@ class TriggerPipeline:
 
         analyzer = self._analyzer_factory(profile)
         analysis = analyzer.analyze(req.loadcells)
+        trace.channel_weight_events = tuple(analysis.events)
         if analysis.terminal_levels:
             trace.loadcell_terminal_levels = [
                 {
@@ -285,6 +291,14 @@ class TriggerPipeline:
                 }
                 for level in analysis.terminal_levels
             ]
+            if not profile.weight_is_discriminative:
+                limit = profile.final_stability_span_grams
+                for level in analysis.terminal_levels:
+                    if limit is not None and level.start_span > limit:
+                        trace.reason_codes.append(
+                            f"freezer_weight_baseline_unstable:ch{level.channel}:"
+                            f"span={level.start_span:.1f}g:limit={limit:.1f}g"
+                        )
         vision_only = not analysis.stabilized and analysis.reason in (
             "insufficient_samples",
             "insufficient_stable_regions",
@@ -463,6 +477,8 @@ class TriggerPipeline:
             partial_billable.append((ev, j))
             trace.reason_codes.append(f"partial_billed:ch{ev.channel}")
         billable = complete + partial_billable
+        if len(partials) > 1 and not billable:
+            trace.reason_codes.append("freezer_multi_tray_identity_collision")
 
         merged: dict[str, ProductCount] = {}
         for _, j in billable:

@@ -63,6 +63,11 @@ from crk_model.ledger.freezer_returns import (
     match_session_weight_return,
     record_take_measured,
 )
+from crk_model.ledger.freezer_vision_identity import (
+    preserve_take_identity,
+    recover_unassigned_trays,
+    resolve_shared_take_order,
+)
 from crk_model.ledger.ghost_ledger import (
     GhostLedgerConfig,
     apply_ghost_demotion,
@@ -541,6 +546,15 @@ class CloseSettler:
 
         notes: list[str] = []
         ok = _ok_events(events)
+        products = tuple(self._products_provider()) if self._products_provider else ()
+        ok, vision_identity_zones = preserve_take_identity(
+            ok, profiles, self.default_profile, products, notes,
+            count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
+        )
+        ok, ordered_identity_zones = resolve_shared_take_order(
+            ok, profiles, self.default_profile, products, notes, self.cross_zone,
+            min_confidence=self.combo_min_conf,
+        )
         # 0723 세션 고스트 원장 — cross_zone보다 먼저: active에서 유령 후보를
         # 강등해 두면 cross_zone 재판정의 채택 후보에서도 밀려난다 (ses-11).
         if self.ghost.mode != "off" and self._products_provider is not None:
@@ -577,7 +591,6 @@ class CloseSettler:
         ok = sorted(ok, key=lambda e: e.ts)
         # 2026-11-26 냉동 CLOSE 보완 (freezer_close_checks, yoona.md #freezer-20261126).
         # 상품 크기 기준 = 가장 가벼운 등록 상품의 절반 (현재 100g).
-        products = tuple(self._products_provider()) if self._products_provider else ()
         floor = product_size_floor(p.unit_weight for p in products)
         # 2026-11-19 carried-over 억제: 교차존 보정 뒤(어느 과금이 살아남았는지
         # 확정된 뒤), 반납·혼합 분해 전에 앞선 과금 상품을 손에 든 채 열린
@@ -599,6 +612,10 @@ class CloseSettler:
         ok = resolve_mixed_movements(
             ok, profiles, products, self.default_profile, notes,
             count_unit_slack=self.count_unit_slack,
+        )
+        ok, unassigned_tray_zones = recover_unassigned_trays(
+            ok, profiles, self.default_profile, products, notes,
+            count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
         )
         ok = recover_partial_count(ok, profiles, self.default_profile, notes)
         ok, folded_review = fold_contact_release(ok, profiles, self.default_profile, floor, notes)
@@ -632,7 +649,9 @@ class CloseSettler:
             net_adjustments=net_adjustments,
             # 일부 품목만 제거했어도 마지막 무게 콤보가 그 ×n을 다시 만들면 안 된다.
             # 앞선 순변화/반납 차감은 그대로 허용한다.
-            protected_zones=protected | unsupported_count_zones,
+            protected_zones=(protected | unsupported_count_zones
+                             | vision_identity_zones | ordered_identity_zones
+                             | unassigned_tray_zones),
         )
 
         # OPS 로그용: basket이 비어 있어도(예: unmatched_return만 있던 zone)

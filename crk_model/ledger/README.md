@@ -31,7 +31,7 @@ CLOSE 2차 패스(교차존 페널티·고스트 원장)도 마찬가지다 — 
 
 ## 2. 구성 파일
 
-8파일 2,136행 — 이 저장소에서 가장 큰 패키지다.
+주요 파일의 역할은 다음과 같다.
 
 | 파일 | 역할 | 핵심 진입점 |
 |---|---|---|
@@ -40,13 +40,15 @@ CLOSE 2차 패스(교차존 페널티·고스트 원장)도 마찬가지다 — 
 | `settler.py` | close-time 단일 글로벌 정산기 (681행, 이 패키지의 심장) | `CloseSettler.settle()`, `interim_summary()` |
 | `cross_zone.py` | 교차존 비전 오염 soft 페널티 (CLOSE 2차 패스, 기본 ON) | `apply_cross_zone_penalty()`, `CrossZonePenaltyConfig` |
 | `ghost_ledger.py` | 세션 고스트 원장 — 옷 프린트 유령 표 강등 (기본 shadow) | `detect_ghosts()`, `apply_ghost_demotion()`, `GhostLedgerConfig` |
+| `freezer_vision_identity.py` | 안정 채널·취출 근거가 지지하는 종류·수량 PARTIAL 보존, 공유 취출 순서로 앞 취출 구분, 두 트레이 정체성 충돌의 층 합산 유일 조합 복구 | `preserve_take_identity()`, `resolve_shared_take_order()`, `recover_unassigned_trays()` |
 | `journal.py` | append-only JSONL + 일자 로테이션, replay(G2.5 훅) | `EventJournal.append/replay`, `event_to_dict/from_dict` |
 | `archive.py` | 세션 YAML 아카이브 — 오판정 사후 분석의 정본 | `SessionArchive.save/find/latest/annotate_ground_truth` |
 | `__init__.py` | 공개 표면 (배리어·정산기·설정 dataclass·저널·이벤트) | — |
 
 ```mermaid
 flowchart TD
-    EV["세션 전체 TriggerEvent<br/>(에러 이벤트 분리)"] --> GH["① ghost_ledger 유령 후보 강등"]
+    EV["세션 전체 TriggerEvent<br/>(에러 이벤트 분리)"] --> VI["냉동 비전 정체성·개수 PARTIAL 보존<br/>공유 취출 순서의 유일 대응 확인"]
+    VI --> GH["① ghost_ledger 유령 후보 강등"]
     GH --> CZ["② cross_zone 오염 후보 soft 페널티 + 재판정"]
     CZ --> L1["③ 1층 동존 · ④ 2층 net-delta · ⑤ 3층 교차존 반납<br/>⑥ 4층 freezer 재solve + 콤보 중재"]
     L1 --> ZB["존별 ZoneBasket 조립 · notes 귀속(I8)"]
@@ -105,6 +107,22 @@ flowchart TD
 큐가 비면 대기 0초.
 
 ### `settler.py`
+
+2026-11-30 비전 정체성 보존(`freezer_vision_identity.py`): 교차존 보정 전에 안정된 상품
+채널 하나와 취출 방향 근거가 있는 영상 단독 1위 상품을 확인한다. 다른 SKU ×N으로
+청구됐지만 1위 상품의 더 적은 개수 가설이 개당 근접 폭(기본 30g) 안이면 PARTIAL로
+보존한다. COMPLETE의 기존 개수 게이트는 유지한다. 두 층 영상의 두 SKU 취출 순서가
+일치하고 무게 하강 구간도 앞뒤로 분리되며 같은 무게대의 유일한 대응이면, 앞의 1개
+청구를 먼저 관측된 SKU로 보정한다. 보정 층은 마지막 CLOSE 재solve에서 보호하되
+앞선 반납·net 상쇄는 허용한다. PARTIAL은 청구 대상이다. 실제 기록·범위·미해결은
+[11-30 오후 검토](../../yoona.md#freezer-fixes-20261130-afternoon)에 있다.
+
+두 트레이가 각각 같은 SKU의 정체성 PARTIAL이 되어 중복 가드로 모두 비청구가 된
+경우에는 `recover_unassigned_trays()`가 층 전체로 다시 확인한다. 한 층만 크게 변했고
+두 음수 채널의 안정 끝점·합계가 일치하며 자격 후보가 정확히 두 종류여야 한다.
+같은 SKU만 여러 개인 대안까지 기존 개수 게이트로 비교해, 두 종류를 포함하는 해가
+유일할 때만 PARTIAL로 복구한다. SKU를 트레이에 배정하거나 후보마다 한 개로 세지
+않는다. 실제 ses-5는 안정 채널 기록 누락과 등록무게 합계 불일치로 여전히 review다.
 
 원래 별개였던 "반품 복구 3계층"과 "freezer close resolver"를 한 정산기로 통합했고, 3계층은
 독립 단계가 아니라 **내부 매칭 우선순위**로 강등됐다. 냉장은 동존 즉시 > net-delta > 교차존이다.

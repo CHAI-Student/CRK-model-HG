@@ -437,6 +437,39 @@ CLOSE 재solve에서도 보존해, 무게 조합이 제거한 ×n을 다시 만�
 다른 SKU 교환은 이 변경에서도 별도 분석하지 않는다. 한 번에 여러 종류를 반납한
 상황은 개별 SKU 수량을 추측하지 않고 검토로 남길 수 있다.
 
+2026-11-30 비전 우세 상품·개수 보존(`ledger/freezer_vision_identity.py`): 안정된 큰 음수
+채널 하나, 안정 끝점 일치, 영상 단독 1위·취출 방향 3표 이상, carried-in 아님, 재고와
+기존 `combo_min_conf`를 만족해야 한다. 다른 SKU 하나의 다개 청구보다 개수가 적고,
+그 개수 가설이 기본 개수 게이트 밖이지만 **개당 2×count gate**의 누적 폭 안이면
+PARTIAL로 보존한다(`freezer_vision_count_preserved`). 기존 COMPLETE 게이트
+`gate + slack×(n−1)`와 구 near-gate의 폭을 전역으로 넓히지 않는다. 이 새 PARTIAL
+보존의 폭은 n개일 때 `2×gate×n`이므로 복수 포장의 개당 편차를 합산한다.
+
+뒤 층의 복원된 다개 SKU가 앞 층에도 한 개로 청구됐고, 두 영상의 두 SKU `take_order`가
+같고, 무게 하강 구간이 앞뒤로 분리되고, 두 SKU 단위무게가 기본 gate 이내라 무게만으로
+가르기 어려우면 앞의 한 개를 먼저 관측된 SKU로 PARTIAL 보정한다
+(`freezer_shared_take_order`). 앞 SKU 한 개는 앞 채널의 기본 gate를 통과해야 하고,
+가능한 대응이 여럿이면 적용하지 않는다. 프레임 번호를 무게 시각으로 환산하지 않는다.
+이 두 보정은 교차존 정산 전에 적용하며, 반납·net 상쇄 뒤 마지막 재solve에서만 층을
+보호한다. PARTIAL도 청구에 포함된다.
+
+두 트레이의 `vision_first_identity_partial` 정체성 충돌로 비청구가 된 경우에는 혼합
+이동 분해 뒤 `recover_unassigned_trays()`로 층 합산을 확인한다. 한 층만 크게 변한
+세션에서 안정된 두 음수 채널과 층 합계가 일치하고, 전체 영상 3표 이상 후보가 정확히
+두 종류여야 한다. 두 후보 모두 재고·confidence·carried-in 조건을 만족하고 적어도
+한 종류에 취출 방향 3표 이상이 있어야 한다. 같은 SKU만 여러 개인 대안을 포함해
+재고 범위의 모든 수량 조합을 기존 `gate + slack×(n−1)`로 비교한다. 두 종류를 포함한
+해가 유일할 때만 `freezer_multi_tray_zone_resolved` PARTIAL로 복구하고 마지막
+재solve에서 보호한다. SKU별 트레이 배정·후보당 한 개 가정은 하지 않는다. 적합 해
+없음·복수 해·안정 끝점 누락은 사유를 남기고 비청구를 유지한다. 실제 ses-5는 안정
+채널 기록이 없고 기존 등록무게 합계 1470g과 감소량 1787.5g도 맞지 않아 복구되지 않는다.
+
+아카이브는 `trace.active_products`(당시 등록무게·재고), `trace.loadcell_samples`
+(원본 시각·채널 값), `trace.channel_weight_events`(채널 번호가 붙은 변화 구간)를
+함께 남긴다. 시작 무게 폭이 프로파일 기준을 넘으면
+`freezer_weight_baseline_unstable:chN`을, 두 트레이 PARTIAL의 정체성 충돌로 모두
+제외되면 `freezer_multi_tray_identity_collision`을 진단에 남긴다.
+
 2026-11-12 무렵 저장된 구 행동별 정산(`freezer_actions`) 저널/아카이브도 계속 읽지만,
 그 키는 무시하고 일반 순 무게 경로로 재생한다(전용 SKU별 차감·보호 경로는 2026-11-25
 제거 — 재생 결과가 당시 확정과 다를 수 있다). `freezer_return` 없는 구 기록도 기존 무게
@@ -452,7 +485,8 @@ flowchart TD
     IDEM -- hit --> CACHED["같은 FinalizedSettlement 반환"]
     IDEM -- miss --> OKF["ok 이벤트 선별<br/>(status=ok ∧ judgment≠ERROR)"]
 
-    OKF --> P0A["⓪-a 세션 고스트 원장<br/>ghost_ledger.py · 기본 shadow"]
+    OKF --> VPI["냉동 비전 정체성·개수 PARTIAL 보존<br/>공유 취출 순서의 유일 대응"]
+    VPI --> P0A["⓪-a 세션 고스트 원장<br/>ghost_ledger.py · 기본 shadow"]
     P0A --> P0B["⓪-b 교차존 비전 오염 페널티<br/>cross_zone.py · 기본 ON"]
 
     P0B --> P1["① 동존 즉시<br/>removal → 판정 품목 축적<br/>return(+delta) → 무게 매칭 차감"]
