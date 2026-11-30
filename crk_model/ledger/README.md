@@ -40,7 +40,7 @@ CLOSE 2차 패스(교차존 페널티·고스트 원장)도 마찬가지다 — 
 | `settler.py` | close-time 단일 글로벌 정산기 (681행, 이 패키지의 심장) | `CloseSettler.settle()`, `interim_summary()` |
 | `cross_zone.py` | 교차존 비전 오염 soft 페널티 (CLOSE 2차 패스, 기본 ON) | `apply_cross_zone_penalty()`, `CrossZonePenaltyConfig` |
 | `ghost_ledger.py` | 세션 고스트 원장 — 옷 프린트 유령 표 강등 (기본 shadow) | `detect_ghosts()`, `apply_ghost_demotion()`, `GhostLedgerConfig` |
-| `freezer_vision_identity.py` | 안정 채널·취출 근거가 지지하는 종류·수량 PARTIAL 보존, 공유 취출 순서로 앞 취출 구분, 두 트레이 정체성 충돌의 층 합산 유일 조합 복구 | `preserve_take_identity()`, `resolve_shared_take_order()`, `recover_unassigned_trays()` |
+| `freezer_vision_identity.py` | 안정 채널·취출 근거가 지지하는 종류·수량 보존, 공유 취출 순서로 두 층 배정, 단일 채널·두 트레이의 유일 조합 복구 | `preserve_take_identity()`, `channel_supported_partial()`, `resolve_shared_take_order()`, `recover_take_supported_combo()`, `recover_unassigned_trays()` |
 | `journal.py` | append-only JSONL + 일자 로테이션, replay(G2.5 훅) | `EventJournal.append/replay`, `event_to_dict/from_dict` |
 | `archive.py` | 세션 YAML 아카이브 — 오판정 사후 분석의 정본 | `SessionArchive.save/find/latest/annotate_ground_truth` |
 | `__init__.py` | 공개 표면 (배리어·정산기·설정 dataclass·저널·이벤트) | — |
@@ -112,10 +112,20 @@ flowchart TD
 채널 하나와 취출 방향 근거가 있는 영상 단독 1위 상품을 확인한다. 다른 SKU ×N으로
 청구됐지만 1위 상품의 더 적은 개수 가설이 개당 근접 폭(기본 30g) 안이면 PARTIAL로
 보존한다. COMPLETE의 기존 개수 게이트는 유지한다. 두 층 영상의 두 SKU 취출 순서가
-일치하고 무게 하강 구간도 앞뒤로 분리되며 같은 무게대의 유일한 대응이면, 앞의 1개
-청구를 먼저 관측된 SKU로 보정한다. 보정 층은 마지막 CLOSE 재solve에서 보호하되
+일치하고 무게 하강 구간도 앞뒤로 분리되며 같은 무게대의 유일한 대응이면, 앞의 1개와
+뒤의 다개 청구를 관측 순서의 두 SKU로 함께 보정한다. 특정 복구 전략을 먼저 거쳤는지와
+무관하게 각 채널의 개당 근접 폭으로 검증한다. 보정 층은 마지막 CLOSE 재solve에서 보호하되
 앞선 반납·net 상쇄는 허용한다. PARTIAL은 청구 대상이다. 실제 기록·범위·미해결은
 [11-30 오후 검토](../../yoona.md#freezer-fixes-20261130-afternoon)에 있다.
+
+16:56 재시험 보완: 한 층의 안정 상품 채널에서 기존 ×N이 기본 개수 게이트에 맞지
+않고, 두 종류 모두 취출 방향 근거가 있으면 같은 SKU ×N을 포함한 유일 조합을 확인한다
+(`recover_take_supported_combo`). 세그먼트 재시도로 COMPLETE가 됐다는 이유만으로
+실측과 맞는 두 종류 조합을 기각하지 않는다. 이미 near-gate PARTIAL로 맞힌 상품은
+전체 영상 단독 1위·유일 취출 방향·안정 채널·기존 near-gate 폭으로 다시 확인해
+마지막 CLOSE에서 다른 종류 조합으로 바꾸지 않는다(`channel_supported_partial`).
+이 검사는 그 층에 해당 청구 한 번과 저무게 스킵만 있을 때 적용한다.
+실제 등록무게·원본 로드셀 재생 결과는 [동일 테스트 재시험](../../yoona.md#freezer-repeat-20261130)에 있다.
 
 두 트레이가 각각 같은 SKU의 정체성 PARTIAL이 되어 중복 가드로 모두 비청구가 된
 경우에는 `recover_unassigned_trays()`가 층 전체로 다시 확인한다. 한 층만 크게 변했고

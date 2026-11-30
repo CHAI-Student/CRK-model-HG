@@ -64,7 +64,9 @@ from crk_model.ledger.freezer_returns import (
     record_take_measured,
 )
 from crk_model.ledger.freezer_vision_identity import (
+    channel_supported_partial,
     preserve_take_identity,
+    recover_take_supported_combo,
     recover_unassigned_trays,
     resolve_shared_take_order,
 )
@@ -617,6 +619,10 @@ class CloseSettler:
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
         )
+        ok, take_combo_zones = recover_take_supported_combo(
+            ok, profiles, self.default_profile, products, notes,
+            count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
+        )
         ok = recover_partial_count(ok, profiles, self.default_profile, notes)
         ok, folded_review = fold_contact_release(ok, profiles, self.default_profile, floor, notes)
         # 2026-11-26 carried-out 정체성 (freezer_carried_out, yoona.md
@@ -651,7 +657,7 @@ class CloseSettler:
             # 앞선 순변화/반납 차감은 그대로 허용한다.
             protected_zones=(protected | unsupported_count_zones
                              | vision_identity_zones | ordered_identity_zones
-                             | unassigned_tray_zones),
+                             | unassigned_tray_zones | take_combo_zones),
         )
 
         # OPS 로그용: basket이 비어 있어도(예: unmatched_return만 있던 zone)
@@ -925,6 +931,15 @@ class CloseSettler:
             kinds = b.items()
             if len(kinds) == 1:
                 p, c_inc = kinds[0]
+                if (not (net_adjustments or {}).get(zone, 0.0)
+                        and channel_supported_partial(
+                            [e for e in events if e.zone == zone], prof, p, c_inc,
+                            count_unit_slack=self.count_unit_slack,
+                            min_confidence=self.combo_min_conf,
+                        )):
+                    notes.append(f"zone{zone}:freezer_close_take_supported:"
+                                 f"keep={p.product_id}={c_inc}")
+                    continue
                 count = round(-net / p.unit_weight) if p.unit_weight > 0 else 0
                 # I3 게이트 — n-스케일 (설계 3a): DB 편차·오염은 개수 비례 누적
                 gate_n = gate + self.count_unit_slack * max(0, count - 1)
