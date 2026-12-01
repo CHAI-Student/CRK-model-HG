@@ -41,6 +41,7 @@ CLOSE 2차 패스(교차존 페널티·고스트 원장)도 마찬가지다 — 
 | `cross_zone.py` | 교차존 비전 오염 soft 페널티 (CLOSE 2차 패스, 기본 ON) | `apply_cross_zone_penalty()`, `CrossZonePenaltyConfig` |
 | `ghost_ledger.py` | 세션 고스트 원장 — 옷 프린트 유령 표 강등 (기본 shadow) | `detect_ghosts()`, `apply_ghost_demotion()`, `GhostLedgerConfig` |
 | `freezer_vision_identity.py` | 안정 채널·취출 근거가 지지하는 종류·수량 보존, 공유 취출 순서로 두 층 배정, 단일 채널·두 트레이의 유일 조합 복구 | `preserve_take_identity()`, `channel_supported_partial()`, `resolve_shared_take_order()`, `recover_take_supported_combo()`, `recover_unassigned_trays()` |
+| `freezer_take_windows.py` | 취출 구간으로 확보한 종류를 여러 음수 채널에 공동 배정, 충돌로 지워진 종류 최소 보존 | `resolve_take_windows()` |
 | `journal.py` | append-only JSONL + 일자 로테이션, replay(G2.5 훅) | `EventJournal.append/replay`, `event_to_dict/from_dict` |
 | `archive.py` | 세션 YAML 아카이브 — 오판정 사후 분석의 정본 | `SessionArchive.save/find/latest/annotate_ground_truth` |
 | `__init__.py` | 공개 표면 (배리어·정산기·설정 dataclass·저널·이벤트) | — |

@@ -48,10 +48,28 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from crk_model.core.types import TakeWindow
 from crk_model.perception.detector import Detection
 from crk_model.perception.motion_direction import MotionDirectionConfig, summarize_direction
 
 _ZERO_BBOX = (0.0, 0.0, 0.0, 0.0)
+
+
+def take_windows_for_track(
+    camera: str, class_id: int, segments: Sequence[Mapping],
+    qualified: Sequence[tuple[int, float]],
+) -> tuple[TakeWindow, ...]:
+    """방향 구간과 같은 트랙의 진입 컷 통과 관측을 결합한다. 저장 자료 재생에도 사용."""
+    result = []
+    for segment in segments:
+        if segment["direction"] != "take":
+            continue
+        anchors = {pos: conf for pos, conf in qualified
+                   if segment["first"] <= pos <= segment["last"]}
+        if len(anchors) >= 2:
+            result.append(TakeWindow(camera, class_id, segment["first"], segment["last"],
+                                     segment["obs"], len(anchors), max(anchors.values())))
+    return tuple(result)
 
 
 @dataclass
@@ -75,6 +93,7 @@ class _Track:
     head_path: float = 0.0  # head 구간 내 누적 이동 (held 오인 방지 — 10차)
     # 영상 원점 좌표를 보관한다. 방향 요약 시에만 냉동 아래 원점 Y로 변환.
     axis_observations: list[tuple[int, float]] = field(default_factory=list)
+    detections: list[tuple[int, Detection]] = field(default_factory=list)
 
     def observe(self, cx: float, cy: float, size: float, frame_idx: int) -> float:
         step = ((cx - self.last_cx) ** 2 + (cy - self.last_cy) ** 2) ** 0.5
@@ -229,6 +248,7 @@ class MotionEvidence:
                 obs_pos = pos if pos is not None else idx
                 coordinate = cx if direction_config.axis == "x" else cy
                 best.axis_observations.append((obs_pos, coordinate))
+                best.detections.append((obs_pos, d))
                 tube.observations.append((obs_pos, d))
             if pos is not None:
                 if best.first_pos < 0:
@@ -399,6 +419,25 @@ class MotionEvidence:
         if self.direction_configs is not None:
             return self.direction_configs.get(camera)
         return self.direction_config
+
+    def take_windows(self, entry_conf: Mapping[str, float]) -> tuple[TakeWindow, ...]:
+        """취출용 근거: 저신뢰 관측은 이동만 잇고, 종류는 통과 표 2회 이상 필요.
+
+        경계 통과를 요구하는 기존 반납/action_frames 계약은 그대로 둔다.
+        정지·held 트랙은 제외한다. 이 구간만으로 수량이나 청구를 만들지 않는다.
+        """
+        windows = set()
+        for track in self._track_by_id.values():
+            config = self._direction_config(track.camera)
+            if config is None or not self.track_qualifies(track.tid) or self.track_held(track.tid):
+                continue
+            segments = summarize_direction(track.axis_observations, config, segment_limit=None)
+            windows.update(take_windows_for_track(
+                track.camera, track.class_id, segments["segments"],
+                [(pos, d.confidence) for pos, d in track.detections
+                 if d.confidence >= entry_conf.get(track.camera, 0.0)],
+            ))
+        return tuple(sorted(windows, key=lambda w: (w.camera, w.first, w.last, w.class_id)))
 
     def action_frames(self, entry_conf: Mapping[str, float]) -> tuple[dict, set, set]:
         """진단용 방향별 투표 재료/불확실 방향/경계 통과. 진단 상한 미적용.

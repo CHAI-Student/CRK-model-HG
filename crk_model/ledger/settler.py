@@ -60,9 +60,11 @@ from crk_model.ledger.freezer_returns import (
     consume_take,
     match_movement_return,
     match_same_floor_return,
+    match_same_floor_take_bundle,
     match_session_weight_return,
     record_take_measured,
 )
+from crk_model.ledger.freezer_take_windows import resolve_take_windows
 from crk_model.ledger.freezer_vision_identity import (
     channel_supported_partial,
     preserve_take_identity,
@@ -183,7 +185,9 @@ def _unbilled_weight_drop(
         return None
     threshold = _unbilled_drop_threshold(prof)
     zone_events = [e for e in events if e.zone == zone]
-    if not any(e.delta_weight <= -threshold and not e.judgment.products for e in zone_events):
+    if not any(e.delta_weight <= -threshold and (
+        not e.judgment.products or e.judgment.strategy == "freezer_take_identity_minimum"
+    ) for e in zone_events):
         return None
     net = sum(e.delta_weight for e in zone_events) + net_adjustment
     unexplained = -net - (basket.weight() if basket is not None else 0.0)
@@ -235,6 +239,19 @@ def _pass_returns(
                 e.freezer_movement, prof.min_trigger_delta_grams,
             )
             allocation, reason = matched.allocation, matched.reason
+            if not allocation and reason in {
+                "ambiguous_identity", "weight_mismatch", "no_prior_take",
+            }:
+                bundle = match_same_floor_take_bundle(
+                    e, events, eligible, tol,
+                    prof.min_trigger_delta_grams or prof.min_weight_change_grams,
+                )
+                if bundle is not None:
+                    matched = bundle
+                    allocation, reason = matched.allocation, matched.reason
+                    review.add(e.zone)
+                    if notes is not None:
+                        notes.append(f"zone{e.zone}:freezer_return_take_bundle")
             if matched.measurement.startswith("stable_"):
                 if notes is not None:
                     notes.append(
@@ -615,6 +632,10 @@ class CloseSettler:
             ok, profiles, products, self.default_profile, notes,
             count_unit_slack=self.count_unit_slack,
         )
+        ok, take_window_zones = resolve_take_windows(
+            ok, profiles, self.default_profile, products, notes,
+            count_unit_slack=self.count_unit_slack,
+        )
         ok, unassigned_tray_zones = recover_unassigned_trays(
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
@@ -657,7 +678,7 @@ class CloseSettler:
             # 앞선 순변화/반납 차감은 그대로 허용한다.
             protected_zones=(protected | unsupported_count_zones
                              | vision_identity_zones | ordered_identity_zones
-                             | unassigned_tray_zones | take_combo_zones),
+                             | unassigned_tray_zones | take_combo_zones | take_window_zones),
         )
 
         # OPS 로그용: basket이 비어 있어도(예: unmatched_return만 있던 zone)

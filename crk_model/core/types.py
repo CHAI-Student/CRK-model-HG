@@ -53,6 +53,23 @@ class VisionCandidate:
 
 
 @dataclass(frozen=True)
+class TakeWindow:
+    """한 카메라에서 관측한 취출 방향 구간. 물건 개수나 경계 통과의 증명은 아니다.
+
+    관측 전체로 이동을 확인하되 votes/confidence는 기존 진입 컷 통과분만 센다.
+    카메라 사이의 프레임 번호를 비교하거나 로드셀 시각으로 환산하지 않는다.
+    """
+
+    camera: str
+    class_id: int
+    first: int
+    last: int
+    observations: int
+    votes: int
+    confidence: float
+
+
+@dataclass(frozen=True)
 class WeightSegment:
     """ingest에서 정규화된 로드셀 변화 구간 (D4). delta_grams는 부호 유지."""
 

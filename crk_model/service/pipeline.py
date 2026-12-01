@@ -23,6 +23,7 @@ from crk_model.core.types import (
     JudgmentResult,
     JudgmentStatus,
     ProductCount,
+    TakeWindow,
     VisionCandidate,
 )
 from crk_model.frames.motion_gate import Frame, HandLatch, MotionGate
@@ -120,6 +121,7 @@ class TriggerTrace:
     freezer_return: FreezerReturnEvidence | None = None
     freezer_movement: FreezerMovementEvidence | None = None
     directional_take_order: tuple[int, ...] = ()
+    take_windows: tuple[TakeWindow, ...] = ()
     active_products: tuple[ActiveProduct, ...] = ()  # 판정 당시 등록무게·재고 스냅샷
     loadcell_samples: tuple[LoadcellSample, ...] = ()
     channel_weight_events: tuple[ChannelWeightEvent, ...] = ()
@@ -355,6 +357,7 @@ class TriggerPipeline:
                 tuple(event.delta_grams for event in analysis.events),
                 trace.directional_take_order,
                 stable_channels,
+                trace.take_windows,
             )
             if (analysis.stabilized and not analysis.trailing_return_stabilized
                     and trace.freezer_movement.return_candidates):
@@ -416,10 +419,9 @@ class TriggerPipeline:
     ) -> JudgmentResult:
         """2단계: 트레이별 동시 이벤트를 이벤트당 1회씩 개별 판정 후 병합.
 
-        트레이 분리 구조에서 각 ChannelWeightEvent.delta는 단품(또는 동일
-        상품 n개) 무게 그 자체이므로, 존 합산 delta(-324 같은 덩어리)를
-        조합 탐색하는 대신 이벤트별 단품 매칭으로 분해한다 — issue #6이
-        금지한 자유 조합 탐색과 달리 분해 근거가 물리(트레이)라 안전하다.
+        채널별 무게로 기존 판정을 시도한다. 채널 변화가 상품 하나의 무게와
+        항상 같지는 않다. 냉동에서는 취출 구간 증거도 보존해 CLOSE의 공동
+        배정에서 개별 채널과 층 합계를 함께 검증한다.
         비전 후보 풀은 공유(영상 1개, YOLO 재실행 없음) — 각 이벤트가 자기
         무게로 풀에서 자기 상품을 고른다 (_segment_target_retry와 같은
         zero-GPU 재판정 패턴). 1차 판정 후 형제 이벤트가 소진한 정체성을
@@ -952,6 +954,10 @@ class TriggerPipeline:
             # vote_ratio를 섞어 비교할 때의 단일 정의(함정 #4) 보호.
             trace.vote_summary["ratio_denominator"] = voting.ratio_denominator
         if evidence is not None and not profile.weight_is_discriminative:
+            trace.take_windows = evidence.take_windows({
+                camera: self._voting_params.get(f"entry_conf_{camera}", 0.0)
+                for camera in CAMERAS
+            })
             frames, uncertain, crossed = evidence.action_frames({
                 camera: self._voting_params.get(f"entry_conf_{camera}", 0.0)
                 for camera in CAMERAS
@@ -981,7 +987,17 @@ class TriggerPipeline:
                         trace.directional_take_order = orders[0]
             trace.uncertain_directions = sorted(uncertain)
             trace.crossed_directions = sorted(crossed)
-        return voting.combine()
+        candidates = voting.combine()
+        if not profile.weight_is_discriminative and delta < 0:
+            supported = {w.class_id for w in trace.take_windows}
+            supported.update(c.class_id for c in trace.directional_candidates.get("take", ())
+                             if c.vote_count >= 3)
+            revived = voting.share_rejected_candidates(supported)
+            for c in revived:
+                trace.reason_codes.append(f"freezer_take_candidate_restored:class{c.class_id}")
+            candidates = tuple(sorted((*candidates, *revived),
+                                      key=lambda c: (-c.vote_count, -c.confidence)))
+        return candidates
 
     def _record_frame_detections(
         self, trace: TriggerTrace, camera: str, pos: int, detections

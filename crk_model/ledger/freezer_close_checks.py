@@ -339,11 +339,20 @@ def recover_partial_count(
             continue
         p = out[claims[0]]
         j = p.judgment
+        if j.strategy == "freezer_take_identity_minimum":
+            continue  # 다른 미확정 상품의 감소를 확인된 한 종류의 추가 수량으로 채우지 않는다.
         if (j.status is not JudgmentStatus.PARTIAL or len(j.products) != 1
                 or j.products[0].count != 1 or p.delta_weight >= 0):
             continue
         prof = profiles.get(zone, default)
         small = _small_change(prof)
+        movement = p.freezer_movement
+        if (movement is not None
+                and sum(d <= -small for d in movement.channel_deltas) >= 2
+                and any(c.class_id != j.products[0].product.class_id and c.vote_count >= 3
+                        for c in movement.take_candidates)):
+            notes.append(f"zone{zone}:freezer_partial_count_blocked:unassigned_take_identity")
+            continue
         if any(out[i].freezer_return is not None or abs(out[i].delta_weight) >= small
                for i in idx if i != claims[0]):
             continue

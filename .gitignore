@@ -29,6 +29,8 @@ uv.lock
 
 # 개발 세션 원문 (로컬 참고용 — 버전 관리 대상 아님, docs/devdoc/README.md 참조)
 docs/devdoc/transcripts/
+docs/*.json
+docs/*.csv
 
 # OS
 .DS_Store

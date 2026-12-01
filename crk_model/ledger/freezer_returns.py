@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from crk_model.core.types import ActiveProduct, ProductCount, VisionCandidate, WeightSegment
-from crk_model.ledger.events import FreezerMovementEvidence, FreezerReturnEvidence
+from crk_model.ledger.events import FreezerMovementEvidence, FreezerReturnEvidence, TriggerEvent
 
 
 @dataclass
@@ -100,6 +100,55 @@ def match_movement_return(
         [(originals[id(lot)], count) for lot, count in allocation], reason, selected, expected,
         ("stable_" if use_stable else "bocpd_") + ("channel" if channel_match else "total"),
     )
+
+
+def match_same_floor_take_bundle(
+    event: TriggerEvent, earlier_events: Sequence[TriggerEvent], lots: Sequence[TakeLot],
+    tolerance: float, minimum: float,
+) -> ReturnMatch | None:
+    """새 취출 구간으로 확인한 한 묶음이 같은 층에 전량 돌아온 경우.
+
+    하나의 큰 취출만 있었고 중간 동작/부분 차감이 없어야 한다. 알려진 모든
+    종류가 반납 영상에 있으며 분석값과 양쪽 안정 끝점 모두 취출 총량의 복원을
+    확인해야 한다. 무게만 같은
+    다른 층/여러 취출 이력의 조합은 이 경로로 차감하지 않는다.
+    """
+    evidence = event.freezer_return
+    returned_stable = stable_movement_delta(event.freezer_movement)
+    if (evidence is None or not evidence.stabilized or not math.isfinite(event.delta_weight)
+            or event.delta_weight <= 0 or returned_stable is None or returned_stable <= 0
+            or abs(returned_stable - event.delta_weight) > tolerance):
+        return None
+    significant = [e for e in earlier_events if e.zone == event.zone and e.ts < event.ts
+                   and abs(e.delta_weight) >= minimum]
+    if len(significant) != 1:
+        return None
+    take = significant[0]
+    m = take.freezer_movement
+    stable = stable_movement_delta(m)
+    if (take.status != "ok" or not math.isfinite(take.delta_weight)
+            or take.delta_weight >= 0 or not take.judgment.products
+            or (len(take.judgment.products) < 2
+                and take.judgment.strategy != "freezer_take_identity_minimum")
+            or m is None or not m.stabilized or not m.take_windows
+            or stable is None or abs(stable - take.delta_weight) > tolerance
+            or abs(stable + returned_stable) > tolerance
+            or abs(-take.delta_weight - event.delta_weight) > tolerance):
+        return None
+    expected = {pc.product.product_id: pc.count for pc in take.judgment.products}
+    visible = {c.class_id for c in evidence.candidates
+               if c.vote_count >= 2 and math.isfinite(c.confidence) and c.confidence > 0}
+    if any(pc.product.class_id not in visible for pc in take.judgment.products):
+        return None
+    remaining = [lot for lot in lots if lot.zone == event.zone and lot.remaining > 0]
+    counts = {}
+    for lot in remaining:
+        counts[lot.product.product_id] = counts.get(lot.product.product_id, 0) + lot.remaining
+    if counts != expected:
+        return None
+    total = sum(lot.unit_weight * lot.remaining for lot in remaining)
+    return ReturnMatch([(lot, lot.remaining) for lot in remaining], "matched_take_bundle",
+                       event.delta_weight, total, "bocpd_total")
 
 
 def consume_take(lots: Sequence[TakeLot], zone: int, product_id: str, count: int) -> None:

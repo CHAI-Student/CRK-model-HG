@@ -371,6 +371,20 @@ class VotingEnsemble:
         out.sort(key=lambda c: (-c.vote_count, -c.confidence))
         return tuple(out)
 
+    def share_rejected_candidates(self, supported: set[int]) -> tuple[VisionCandidate, ...]:
+        """취출 구간이 지지한 종류의 전체 영상 점유율 거부만 해제한다.
+
+        진입 confidence·변위/held·최소 관측·결합 confidence는 우회하지 않는다.
+        return/냉장 후보에는 호출하지 않는다.
+        """
+        result = []
+        for cid, votes, ratio, weighted, rejected_by in self._evaluate():
+            if cid not in supported or rejected_by != "share" or weighted < self._conf_floor:
+                continue
+            head, span, first = self._position_signals(cid)
+            result.append(VisionCandidate(cid, weighted, votes, ratio, head, span, first))
+        return tuple(result)
+
     def _position_signals(self, cid: int) -> tuple[int, float, float]:
         """held-object A-1 계측 (0713 §3) — 카메라 결합: head는 합, span은
         최대(한쪽 카메라라도 전 구간 등장이면 carried-in 후보), first는 최소."""

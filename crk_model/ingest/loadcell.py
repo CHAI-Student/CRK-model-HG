@@ -40,8 +40,8 @@ class _Plateau:
 class ChannelWeightEvent:
     """트레이(물리 채널) 단위 무게 이벤트 — 2단계: 각 이벤트는 독립 판정 대상.
 
-    트레이 분리 구조에서 상품 이벤트는 항상 단일 채널에 온전히 실리므로
-    delta_grams는 단품(또는 동일 상품 n개) 무게 그 자체다."""
+    delta_grams는 해당 채널의 측정 변화다. 접촉·하중 분산 등이 있으면 상품
+    하나의 등록무게와 다를 수 있으므로 채널 수를 상품 수로 단정하지 않는다."""
 
     channel: int
     delta_grams: float
