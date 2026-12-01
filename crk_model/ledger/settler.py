@@ -73,11 +73,16 @@ from crk_model.ledger.freezer_returns import (
     match_session_weight_return,
     record_take_measured,
 )
-from crk_model.ledger.freezer_round_trip import fold_same_floor_round_trips
+from crk_model.ledger.freezer_round_trip import (
+    fold_interleaved_channel_round_trip,
+    fold_same_floor_round_trips,
+)
 from crk_model.ledger.freezer_take_windows import resolve_take_windows
 from crk_model.ledger.freezer_vision_identity import (
     channel_supported_partial,
     preserve_take_identity,
+    recover_carried_take_identity,
+    recover_return_supported_take,
     recover_take_supported_combo,
     recover_unassigned_trays,
     resolve_shared_take_order,
@@ -631,6 +636,13 @@ class CloseSettler:
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
             min_confidence=self.combo_min_conf,
         ))
+        ok, carried_take_zones = preserve(recover_carried_take_identity(
+            ok, profiles, self.default_profile, products, notes, self.cross_zone,
+        ))
+        ok, channel_round_trip_zones = preserve(fold_interleaved_channel_round_trip(
+            ok, profiles, self.default_profile, notes,
+            count_unit_slack=self.count_unit_slack,
+        ))
         # 0723 세션 고스트 원장 — cross_zone보다 먼저: active에서 유령 후보를
         # 강등해 두면 cross_zone 재판정의 채택 후보에서도 밀려난다 (ses-11).
         if self.ghost.mode != "off" and self._products_provider is not None:
@@ -724,6 +736,10 @@ class CloseSettler:
         ok, carried_out_zones = preserve(adopt_carried_out_identity(
             ok, profiles, products, self.default_profile, notes,
         ))
+        ok, return_take_zones = preserve(recover_return_supported_take(
+            ok, profiles, self.default_profile, products, notes,
+            count_unit_slack=self.count_unit_slack,
+        ))
         ok, unsupported_count_zones = preserve(suppress_unsupported_multi_counts(
             ok, profiles, self.default_profile, notes,
         ))
@@ -739,7 +755,7 @@ class CloseSettler:
             preserved_through[zone] = max(preserved_through.get(zone, float("-inf")), return_end)
         protected |= carried_out_zones
         return_review |= folded_review
-        return_review |= round_trip_zones
+        return_review |= round_trip_zones | channel_round_trip_zones
         return_review |= pending_review
         masked = masked_movement_zones(ok, profiles, self.default_profile, floor, notes)
         self._pass_net_delta(
@@ -757,7 +773,8 @@ class CloseSettler:
                              | vision_identity_zones | ordered_identity_zones
                              | unassigned_tray_zones | take_combo_zones | take_window_zones
                              | initial_load_zones | tray_load_zones | episode_zones
-                             | channel_load_zones | round_trip_zones),
+                             | channel_load_zones | round_trip_zones
+                             | carried_take_zones | return_take_zones | channel_round_trip_zones),
             protected_through=preserved_through,
         )
 

@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from crk_model.core.profiles import SensorProfile, product_size_floor
+from crk_model.core.profiles import SensorProfile, product_size_floor, return_tolerance
 from crk_model.core.types import (
     ActiveProduct,
     JudgmentResult,
@@ -25,8 +25,161 @@ from crk_model.ledger.cross_zone import (
     windows_mutually_overlap,
 )
 from crk_model.ledger.events import TriggerEvent
+from crk_model.ledger.freezer_returns import loaded_take_drop
 
 _SEEN_VOTES = 3
+
+
+def recover_carried_take_identity(
+    events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
+    default: SensorProfile, products: Sequence[ActiveProduct], notes: list[str],
+    cfg: CrossZonePenaltyConfig,
+) -> tuple[list[TriggerEvent], set[int]]:
+    """반납으로 확인한 취출 측정과, 이미 들고 있는 후보에 가려진 새 취출을 복구한다.
+
+    수량은 늘리지 않는다. 선행 하중 후보는 후속 반납까지 같은 종류/실측으로
+    연결되어야 하며, 들고 있는 후보의 대체는 새 이동과 유일한 근접 무게를 요구한다.
+    """
+    by_class = {p.class_id: p for p in products if p.class_id > 0 and p.stock_qty > 0
+                and math.isfinite(p.unit_weight) and p.unit_weight > 0}
+    out, preserved = sorted(events, key=lambda e: e.ts), set()
+    for i, e in enumerate(out):
+        p, m = profiles.get(e.zone, default), e.freezer_movement
+        claims = e.judgment.products
+        if (p.weight_is_discriminative or e.status != "ok" or e.delta_weight >= 0
+                or m is None or not m.stabilized or len(claims) != 1 or claims[0].count != 1):
+            continue
+        old = claims[0].product.class_id
+        full = {c.class_id: c for c in e.vision_candidates}
+        direction = {c.class_id for c in m.take_candidates if c.vote_count >= 3}
+        windows = {w.class_id for w in m.take_windows
+                   if w.votes >= 3 and w.observations >= 3 and 0 <= w.first < w.last}
+        chosen, reason = None, ""
+        ranked = sorted(e.vision_candidates, key=lambda c: -c.vote_count)
+        drop = loaded_take_drop(e.segments)
+        if (drop is not None and not m.stable_channel_deltas and ranked
+                and ranked[0].class_id != old and ranked[0].class_id in by_class
+                and _qualified(ranked[0], .8) and ranked[0].class_id in direction & windows
+                and (len(ranked) == 1 or ranked[0].vote_count >= 1.5 * ranked[1].vote_count)):
+            c = ranked[0]
+            returns = [r for r in out if r.ts > e.ts and r.session_id == e.session_id
+                       and r.freezer_return is not None and r.freezer_return.stabilized
+                       and abs(r.delta_weight - drop) <= return_tolerance(p)
+                       and any(v.class_id == c.class_id and v.vote_count >= 3
+                               for v in r.freezer_return.candidates)]
+            if (len(returns) == 1
+                    and abs(drop - by_class[c.class_id].unit_weight) <= p.count_gate):
+                chosen, reason = c.class_id, "freezer_loaded_take_return_identity"
+        prior = {pc.product.class_id for other in out[:i]
+                 if other.session_id == e.session_id and other.delta_weight < 0
+                 and (windows_mutually_overlap(e, other, cfg)
+                      or (old in full and full[old].head_votes >= CARRIED_IN_MIN_HEAD
+                          and not any(r.delta_weight > 0 and r.freezer_return is not None
+                                      for r in out[:i] if r.ts > other.ts)))
+                 for pc in other.judgment.products}
+        if (chosen is None and old in prior and old in full
+                and (full[old].head_votes >= CARRIED_IN_MIN_HEAD
+                     or old not in direction | windows)
+                and m.stable_channel_deltas
+                and abs(sum(m.stable_channel_deltas) - e.delta_weight) <= p.count_gate):
+            alternatives = [cid for cid in (windows & by_class.keys()) - prior
+                            if cid in full and _qualified(full[cid], .8)
+                            and all(abs(d - by_class[cid].unit_weight) <= 2 * p.count_gate
+                                    for d in (-e.delta_weight, -sum(m.stable_channel_deltas)))]
+            if len(alternatives) == 1:
+                chosen, reason = alternatives[0], "freezer_carried_take_replaced"
+        if chosen is None:
+            continue
+        out[i] = replace(e, judgment=JudgmentResult(
+            JudgmentStatus.PARTIAL, (ProductCount(by_class[chosen], 1),),
+            full[chosen].confidence * .6, reason=reason, strategy=reason))
+        notes.append(f"zone{e.zone}:{reason}:class{old}->class{chosen}")
+        preserved.add(e.zone)
+    return out, preserved
+
+
+def recover_return_supported_take(
+    events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
+    default: SensorProfile, products: Sequence[ActiveProduct], notes: list[str], *,
+    count_unit_slack: float = 5.0,
+) -> tuple[list[TriggerEvent], set[int]]:
+    """방향 근거 없는 ×N 대신, 실제 후속 반납과 남은 취출 종류의 유일 조합을 확인한다.
+
+    반납 후보도 앞 취출 영상에 있어야 한다. 앞서 다른 층에서 청구한 들고 있는
+    상품은 새 종류로 더하지 않는다. 무게와 관측이 두 조합을 허용하면 보류한다.
+    """
+    by_class = {p.class_id: p for p in products if p.class_id > 0 and p.stock_qty > 0
+                and math.isfinite(p.unit_weight) and p.unit_weight > 0}
+    proposals = []
+    for i, e in enumerate(events):
+        p, m = profiles.get(e.zone, default), e.freezer_movement
+        if (p.weight_is_discriminative or e.status != "ok" or e.delta_weight >= 0
+                or m is None or not m.stabilized or not m.stable_channel_deltas
+                or any(d > 0 for d in m.channel_deltas)
+                or abs(sum(m.stable_channel_deltas) - e.delta_weight) > p.count_gate):
+            continue
+        direction = {c.class_id for c in m.take_candidates if c.vote_count >= _SEEN_VOTES}
+        windows = {w.class_id for w in m.take_windows
+                   if w.votes >= 3 and w.observations >= 3 and 0 <= w.first < w.last}
+        claims = e.judgment.products
+        # 기존 다개 보존 정책과 같은 2표 기준을 사용한다. 다른 단계가 이미
+        # 확인한 취출을 후속 반납 한 번 때문에 두 종류로 다시 나누지 않는다.
+        supported = direction | {w.class_id for w in m.take_windows
+                                 if w.votes >= 2 and w.observations >= 3}
+        if not claims or any(pc.count < 2 or pc.product.class_id in supported
+                             for pc in claims):
+            continue
+        visible = {c.class_id for c in e.vision_candidates
+                   if _qualified(c, .8)}
+        prior = {pc.product.class_id for other in events if other.ts < e.ts
+                 for pc in other.judgment.products}
+        peers = (visible & direction & windows & by_class.keys()) - prior
+        solutions = {}
+        for j, ret in enumerate(events):
+            r = ret.freezer_return
+            if (ret.session_id != e.session_id or ret.status != "ok" or ret.ts <= e.ts
+                    or r is None or not r.stabilized or ret.delta_weight <= 0
+                    or profiles.get(ret.zone, default).weight_is_discriminative
+                    or any(other.ts > e.ts and other.ts < ret.ts and other.delta_weight > 0
+                           and other.freezer_return is not None for other in events)):
+                continue
+            anchors = {c.class_id for c in r.candidates if c.vote_count >= 3
+                       and math.isfinite(c.confidence) and c.confidence > 0}
+            for cid in (anchors & visible & by_class.keys()) - prior:
+                anchor = by_class[cid]
+                nr = round(ret.delta_weight / anchor.unit_weight)
+                if (not 1 <= nr <= min(12, anchor.stock_qty)
+                        or abs(ret.delta_weight - nr * anchor.unit_weight) > return_tolerance(p)):
+                    continue
+                for peer in peers - {cid}:
+                    other = by_class[peer]
+                    for na in range(nr, min(12, anchor.stock_qty) + 1):
+                        for nb in range(1, min(12 - na, other.stock_qty) + 1):
+                            expected = na * anchor.unit_weight + nb * other.unit_weight
+                            gate = p.count_gate + count_unit_slack * (na + nb - 1)
+                            if all(abs(drop - expected) <= gate for drop in (
+                                -e.delta_weight, -sum(m.stable_channel_deltas))):
+                                key = tuple(sorted(((cid, na), (peer, nb))))
+                                solutions[j, key] = key
+        if len(solutions) == 1:
+            (j, _), counts = next(iter(solutions.items()))
+            proposals.append((i, j, counts))
+    # 같은 반납을 여러 취출 가설의 근거로 쓰지 않는다.
+    usage = Counter(j for _, j, _ in proposals)
+    out, preserved = list(events), set()
+    for i, j, counts in proposals:
+        if usage[j] != 1:
+            continue
+        e = events[i]
+        reason = "freezer_return_supported_take"
+        out[i] = replace(e, judgment=JudgmentResult(
+            JudgmentStatus.PARTIAL,
+            tuple(ProductCount(by_class[cid], n) for cid, n in counts), .6,
+            reason=reason, strategy=reason))
+        preserved.add(e.zone)
+        notes.append(f"zone{e.zone}:{reason}:" + ",".join(
+            f"class{cid}x{n}" for cid, n in counts))
+    return out, preserved
 
 
 def _qualified(c: VisionCandidate, min_confidence: float) -> bool:
@@ -253,7 +406,37 @@ def recover_unassigned_trays(
                 or e.judgment.products or e.judgment.status is not JudgmentStatus.NO_DETECTION
                 or e.judgment.reason.count("vision_first_identity_partial") < 2
                 or not e.judgment.strategy.startswith("multi_tray[")
-                or affected != {e.zone} or m is None):
+                or m is None):
+            out.append(e)
+            continue
+        small = profile.min_trigger_delta_grams or profile.min_weight_change_grams
+        # 보조 채널 하나가 최소량 경계에 걸리면 같은 후보 PARTIAL 두 개가 모두
+        # 제거될 수 있다. 상품 크기 하강은 하나이고 층 합계가 취출 방향 후보의
+        # 유일한 근접 개수에 맞는 경우에만 한 번 복구한다.
+        taking = {c.class_id for c in m.take_candidates if c.vote_count >= _SEEN_VOTES}
+        candidates = [c for c in e.vision_candidates if c.class_id in taking
+                      and c.class_id in by_class and _qualified(c, min_confidence)]
+        if (m.stabilized and not m.stable_channel_deltas
+                and len(m.channel_deltas) >= 2
+                and all(math.isfinite(d) and d <= 0 for d in m.channel_deltas)
+                and sum(d <= -floor for d in m.channel_deltas) == 1
+                and sum(abs(d) for d in m.channel_deltas if d > -floor) <= small
+                and abs(sum(m.channel_deltas) - e.delta_weight) <= profile.count_gate
+                and not any(s.delta_grams >= floor for s in e.segments)):
+            fits = [(c, n) for c in candidates for n in range(
+                1, min(12, by_class[c.class_id].stock_qty) + 1)
+                if abs(-e.delta_weight - by_class[c.class_id].unit_weight * n)
+                <= 2 * (profile.count_gate + count_unit_slack * (n - 1))]
+            if len(fits) == 1:
+                c, n = fits[0]
+                reason = "freezer_small_channel_collision_recovered"
+                out.append(replace(e, judgment=JudgmentResult(
+                    JudgmentStatus.PARTIAL, (ProductCount(by_class[c.class_id], n),),
+                    c.confidence * .6, reason=reason, strategy=reason)))
+                notes.append(f"zone{e.zone}:{reason}:class{c.class_id}x{n}")
+                preserved.add(e.zone)
+                continue
+        if affected != {e.zone}:
             out.append(e)
             continue
         prefix = f"zone{e.zone}:freezer_multi_tray_unresolved:"

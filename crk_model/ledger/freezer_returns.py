@@ -397,6 +397,20 @@ def spanning_drop(segments: Sequence[WeightSegment], floor: float) -> float | No
     return best
 
 
+def loaded_take_drop(segments: Sequence[WeightSegment]) -> float | None:
+    """작은 선행 하중 뒤 한 번의 하강. 정체성/개수 결정 없이 측정 후보만 반환한다."""
+    ordered = sorted(segments, key=lambda s: s.end_ts)
+    if len(ordered) < 2 or any(not all(math.isfinite(v) for v in (
+        s.start_ts, s.end_ts, s.delta_grams)) or s.start_ts > s.end_ts for s in ordered
+    ):
+        return None
+    if (ordered[-1].delta_grams >= 0 or any(s.delta_grams <= 0 for s in ordered[:-1])
+            or any(s.end_ts > ordered[-1].start_ts for s in ordered[:-1])):
+        return None
+    drop = -ordered[-1].delta_grams
+    return drop if sum(s.delta_grams for s in ordered[:-1]) < drop / 2 else None
+
+
 def take_measurement(
     delta: float, products: Sequence[ProductCount],
     movement: FreezerMovementEvidence | None, gate: float, slack: float, floor: float,
@@ -431,6 +445,8 @@ def take_measurement(
             options.append((-movement.channel_deltas[i], stable))
     if (drop := spanning_drop(segments, floor)) is not None:
         options.append((-drop, None))  # 두 트레이에 걸친 상품이 들린 순간의 하강 합
+    if n == 1 and stable_total is None and (drop := loaded_take_drop(segments)) is not None:
+        options.append((drop, None))
     gate_n = gate + slack * (n - 1)
     verified = sorted(((abs(m - n * w), m, s) for m, s in options if abs(m - n * w) <= gate_n),
                       key=lambda option: option[0])
@@ -463,8 +479,11 @@ def record_take_measured(
 # 비전이 반납 SKU를 세션 취출 이력과 연결하지 못한 사유 중 세션 무게로 보완하는 것.
 # no_prior_take: 비전 1위 SKU를 이 세션에서 꺼낸 적 없음(비전 혼동, ses-6 용가리).
 # ambiguous_identity: 1·2위가 비슷해 정하지 못함(2026-11-26 사용자 결정 E2).
-# weight_mismatch(본 SKU의 무게가 반증)와 missing_identity(관측 부족)는 대상이 아니다.
-_SESSION_FALLBACK_REASONS = frozenset({"no_prior_take", "ambiguous_identity"})
+# weight_mismatch에서는 반증된 방향 후보를 재사용하지 않는다. 다른 영상 후보가
+# 기존 취출 실측에 유일하게 맞을 때만 연결한다. 관측 부족은 대상이 아니다.
+_SESSION_FALLBACK_REASONS = frozenset({
+    "no_prior_take", "ambiguous_identity", "weight_mismatch",
+})
 
 
 def match_session_weight_return(
@@ -492,6 +511,10 @@ def match_session_weight_return(
             fits.append((cid, allocation))
     if len(fits) != 1 or fits[0][0] not in observed:
         return []
+    if reason == "weight_mismatch" and fits[0][0] in {
+        c.class_id for c in evidence.candidates
+    }:
+        return []  # 실패한 SKU를 다른 측정 기준으로 재시도하지 않는다.
     if _combination_count(delta, available, tolerance) != 1:
         return []
     return fits[0][1]

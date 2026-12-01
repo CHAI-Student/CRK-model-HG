@@ -8,12 +8,136 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from statistics import median
 
 from crk_model.core.profiles import SensorProfile, return_tolerance
 from crk_model.core.types import JudgmentResult, JudgmentStatus, VisionCandidate
 from crk_model.ledger.cross_zone import CARRIED_IN_MIN_HEAD, CrossZonePenaltyConfig
 from crk_model.ledger.events import TriggerEvent
 from crk_model.ledger.freezer_channel_load import _channels, _continuous, _end, _small
+
+
+def _samples(event: TriggerEvent, limit: float):
+    """원시 관측의 시작/끝과 공유 시각을 검사한다. 영점이나 안정값을 만들지 않는다."""
+    raw = event.loadcell_evidence
+    m = event.freezer_movement
+    if (event.status != "ok" or m is None or not m.stabilized
+            or raw is None or raw.pending_returns or len(raw.samples) < 5):
+        return None
+    samples = raw.samples
+    width = len(samples[0].values)
+    if (width < 2 or any(len(s.values) != width or not all(math.isfinite(v) for v in (
+            s.ts, *s.values)) for s in samples)
+            or any(a.ts >= b.ts for a, b in zip(samples, samples[1:], strict=False))
+            or len({c.channel for c in raw.events}) != len(raw.events)
+            or any(not 0 <= c.channel < width or not math.isfinite(c.delta_grams)
+                   for c in raw.events)
+            or not math.isclose(sum(c.delta_grams for c in raw.events), event.delta_weight,
+                                abs_tol=1e-6)):
+        return None
+    edges = []
+    # 열림 직후에는 초기 평탄부가 두 샘플뿐일 수 있다. 끝은 세 샘플 모두 확인한다.
+    for group in (samples[:2], samples[-3:]):
+        if any(max(s.values[c] for s in group) - min(s.values[c] for s in group) > limit
+               for c in range(width)):
+            return None
+        edges.append(tuple(median(s.values[c] for s in group) for c in range(width)))
+    if abs(sum(edges[1]) - sum(edges[0]) - event.delta_weight) > limit:
+        return None
+    return {s.ts: s.values for s in samples}, edges
+
+
+def fold_interleaved_channel_round_trip(
+    events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile], default: SensorProfile,
+    notes: list[str], *, count_unit_slack: float = 5.0,
+) -> tuple[list[TriggerEvent], set[int]]:
+    """첫 하중·취출·반납 사이 다른 트레이에서 꺼낸 상품은 남긴다.
+
+    같은 층 원시 수집 구간들이 실제 공유 샘플로 연결되고, 왕복 채널과 남겨 둘
+    취출 채널이 분리된 경우에만 적용한다. 층 합계와 처음/끝 측정값을 모두 검증한다.
+    """
+    original = sorted(events, key=lambda e: e.ts)
+    out, changed = list(original), set()
+    for zone in sorted({e.zone for e in original}):
+        p = profiles.get(zone, default)
+        if p.weight_is_discriminative or p.final_stability_span_grams is None:
+            continue
+        small = _small(p)
+        indices = [i for i, e in enumerate(original) if e.zone == zone and _significant(e, p)]
+        if len(indices) < 4:
+            continue
+        a, b = indices[:2]
+        load, take = original[a], original[b]
+        if (load.delta_weight < small or take.delta_weight > -small
+                or load.judgment.products or not take.judgment.products
+                or any(e.delta_weight <= -small for e in original[:a])):
+            continue
+        observations = [_samples(original[k], p.final_stability_span_grams) for k in (a, b)]
+        if not all(observations):
+            continue
+        if load.session_id != take.session_id:
+            continue
+        if any(not (shared := left[0].keys() & right[0].keys())
+               or any(left[0][ts] != right[0][ts] for ts in shared)
+               for left, right in zip(observations, observations[1:], strict=False)):
+            continue
+        def major(e, threshold=small):
+            return {c.channel for c in e.loadcell_evidence.events
+                    if abs(c.delta_grams) >= threshold}
+        channel = major(take)
+        if len(channel) != 1 or major(load) != channel:
+            continue
+        m = take.freezer_movement
+        lm = load.freezer_movement
+        if m is None or lm is None:
+            continue
+        fresh = _visible([c for c in (*m.take_candidates, *lm.take_candidates)
+                          if c.head_votes < CARRIED_IN_MIN_HEAD])
+        middle = []
+        for position, k in enumerate(indices[2:], 2):
+            e = original[k]
+            observation = _samples(e, p.final_stability_span_grams)
+            if observation is None or e.session_id != take.session_id:
+                break
+            shared = observations[-1][0].keys() & observation[0].keys()
+            if (not shared or any(observations[-1][0][ts] != observation[0][ts]
+                                  for ts in shared)):
+                break
+            observations.append(observation)
+            if e.delta_weight < -small:
+                n = sum(pc.count for pc in e.judgment.products)
+                expected = sum(pc.count * pc.product.unit_weight for pc in e.judgment.products)
+                if (not n or major(e) & channel or e.freezer_movement is None
+                        or any(c.delta_grams >= small for c in e.loadcell_evidence.events)
+                        or abs(-e.delta_weight - expected)
+                        > 2 * (p.count_gate + count_unit_slack * (n - 1))):
+                    break
+                middle.append(k)
+                continue
+            if (not middle or e.delta_weight < small or major(e) != channel
+                    or e.freezer_return is None or not e.freezer_return.stabilized
+                    or not fresh & _visible(e.vision_candidates)
+                    or any(c.delta_grams <= -small for c in e.loadcell_evidence.events)):
+                break
+            net = load.delta_weight + take.delta_weight + e.delta_weight
+            physical = (sum(observations[position][1][1]) - sum(observations[0][1][0])
+                        - sum(original[j].delta_weight for j in middle))
+            if (abs(net) > return_tolerance(p) or abs(physical) > return_tolerance(p)
+                    or abs(net - physical) > p.count_gate):
+                break
+            for j in (a, b, k):
+                out[j] = replace(original[j], delta_weight=net if j == k else 0.0,
+                                 segments=(), freezer_movement=None, freezer_return=None,
+                                 loadcell_evidence=None, vision_candidates=(),
+                                 judgment=JudgmentResult(
+                                     JudgmentStatus.NO_DETECTION,
+                                     reason="freezer_channel_round_trip",
+                                     strategy="freezer_channel_round_trip"))
+            changed.add(zone)
+            notes.append(f"zone{zone}:freezer_channel_round_trip:net={net:+.1f}g:"
+                         f"physical={physical:+.1f}g:kept_takes={len(middle)}")
+            break
+    return out, changed
 
 
 def _visible(candidates: Sequence[VisionCandidate]) -> set[int]:

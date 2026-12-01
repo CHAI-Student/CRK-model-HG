@@ -6,8 +6,10 @@
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from itertools import product as combinations
 
 from crk_model.core.profiles import SensorProfile, product_size_floor, return_tolerance
 from crk_model.core.types import ActiveProduct, JudgmentResult, JudgmentStatus, ProductCount
@@ -48,6 +50,19 @@ def resolve_mixed_movements(
             out.append(event)
             continue
         movement = event.freezer_movement
+        local = _split_local_partial_return(event, products, profile, count_unit_slack)
+        if local is not None:
+            taken, returned = local
+            record_take(lots, taken.zone, taken.delta_weight, taken.judgment.products)
+            matched = match_return(returned.freezer_return, returned.delta_weight,
+                                   returned.zone, lots, return_tolerance(profile))
+            for lot, count in matched[0]:
+                lot.remaining -= count
+            out.extend(local)
+            notes.append(f"zone{event.zone}:freezer_local_partial_return:"
+                         f"take={taken.delta_weight:.1f}g:return={returned.delta_weight:.1f}g:"
+                         f"net={event.delta_weight:.1f}g")
+            continue
         taking_classes = ({c.class_id for c in movement.take_candidates if c.vote_count >= 3}
                           if movement else set())
         billed_classes = {pc.product.class_id for pc in event.judgment.products}
@@ -95,6 +110,110 @@ def resolve_mixed_movements(
             lots.clear()  # 종류 증거 없는 구 반납 이후의 잔여 SKU는 재구성하지 않는다.
         out.append(event)
     return sorted(out, key=lambda event: event.ts)
+
+
+def _split_local_partial_return(
+    event: TriggerEvent, products: Sequence[ActiveProduct], profile: SensorProfile, slack: float,
+) -> tuple[TriggerEvent, TriggerEvent] | None:
+    """한 수집 구간의 여러 취출 뒤 일부 반납. 채널별 반납 직전 하중으로 검증한다.
+
+    순변화에 붙인 COMPLETE도 반납 전 취출 전체를 뜻하지 않는다. 확인된 채널별
+    세그먼트가 있을 때만 마지막 하강 뒤 증가를 분리하고, 취출 배정과 반납 배정이
+    모두 유일해야 한다. 원본 측정 합은 보존한다.
+    """
+    m, raw = event.freezer_movement, event.loadcell_evidence
+    if (event.status != "ok" or event.delta_weight >= 0 or m is None or not m.stabilized
+            or raw is None or raw.pending_returns or not 2 <= len(raw.events) <= 4
+            or not raw.samples
+            or len({c.channel for c in raw.events}) != len(raw.events)
+            or not math.isclose(sum(c.delta_grams for c in raw.events), event.delta_weight,
+                                abs_tol=1e-6)):
+        return None
+    segments = [s for c in raw.events for s in c.segments]
+    if not segments or any(not all(math.isfinite(v) for v in (
+        s.start_ts, s.end_ts, s.delta_grams)) or s.start_ts > s.end_ts for s in segments
+    ):
+        return None
+    last_drop = max((s.end_ts for s in segments if s.delta_grams < 0), default=None)
+    if last_drop is None:
+        return None
+    suffix = [s for s in segments if s.start_ts >= last_drop and s.delta_grams > 0]
+    returned_weight = sum(s.delta_grams for s in suffix)
+    small = profile.min_trigger_delta_grams or profile.min_weight_change_grams
+    if (returned_weight < small or not math.isfinite(raw.stabilization_wait_s)
+            or raw.stabilization_wait_s <= 0
+            or raw.samples[-1].ts - max(s.end_ts for s in suffix) < raw.stabilization_wait_s):
+        return None
+    taking = {c.class_id: c for c in m.take_candidates if c.vote_count >= 3}
+    pool = {p.class_id: p for p in products if p.class_id in taking
+            and p.stock_qty > 0 and math.isfinite(p.unit_weight) and p.unit_weight > 0}
+    choices = []
+    for channel in raw.events:
+        before = channel.delta_grams - sum(
+            s.delta_grams for s in channel.segments if s in suffix)
+        if not math.isfinite(before) or before >= small:
+            return None
+        if before > -small:
+            continue
+        choices.append([(p, n, -before / n) for p in pool.values()
+                        for n in range(1, min(12, p.stock_qty) + 1)
+                        if abs(-before - p.unit_weight * n)
+                        <= profile.count_gate + slack * (n - 1)])
+    if (len(choices) < 2 or not all(choices)
+            or math.prod(map(len, choices)) > 4096):
+        return None
+    returning = tuple(c for c in m.return_candidates if c.vote_count >= 3)
+    if not returning:
+        return None
+    evidence = FreezerReturnEvidence(returning, True, "return_direction")
+    observed = {c.class_id for c in event.vision_candidates if c.vote_count >= 3}
+    solutions = {}
+    for assignment in combinations(*choices):
+        counts = {}
+        for p, n, _unit in assignment:
+            counts[p.class_id] = counts.get(p.class_id, 0) + n
+        if (len(counts) < 2 or sum(counts.values()) > 12
+                or any(n > pool[cid].stock_qty for cid, n in counts.items())):
+            continue
+        local_lots = [TakeLot(event.zone, p, n, unit) for p, n, unit in assignment]
+        allocation, reason = match_return(
+            evidence, returned_weight, event.zone, local_lots, return_tolerance(profile))
+        if not allocation:
+            allocation = match_session_weight_return(
+                evidence, returned_weight, event.zone, local_lots,
+                return_tolerance(profile), reason, observed)
+        if not allocation or sum(n for _, n in allocation) >= sum(counts.values()):
+            continue
+        returned = {}
+        for lot, n in allocation:
+            cid = lot.product.class_id
+            returned[cid] = returned.get(cid, 0) + n
+        solutions[tuple(sorted(counts.items())), tuple(sorted(returned.items()))] = counts, returned
+    if len(solutions) != 1:
+        return None
+    counts, returned = next(iter(solutions.values()))
+    seen = {c.class_id: c for c in (*event.vision_candidates, *returning)}
+    # 이후 원장이 등록 단위 무게로도 같은 차감을 확인할 수 있어야 한다.
+    expected = sum(pool[cid].unit_weight * n for cid, n in returned.items())
+    if abs(expected - returned_weight) > return_tolerance(profile):
+        return None
+    taken = replace(event, ts=last_drop, delta_weight=event.delta_weight-returned_weight,
+                    segments=(), change_timestamps=(last_drop,), freezer_movement=None,
+                    freezer_return=None, loadcell_evidence=None, judgment=JudgmentResult(
+                        JudgmentStatus.PARTIAL,
+                        tuple(ProductCount(pool[cid], n) for cid, n in sorted(counts.items())),
+                        .6, reason="freezer_local_partial_take",
+                        strategy="freezer_local_partial_take"))
+    end = max(s.end_ts for s in suffix)
+    returned_event = replace(event, ts=end, delta_weight=returned_weight, segments=(),
+                             change_timestamps=(end,), freezer_movement=None,
+                             loadcell_evidence=None, judgment=JudgmentResult(
+                                 JudgmentStatus.NO_DETECTION,
+                                 reason="freezer_local_partial_return"),
+                             freezer_return=FreezerReturnEvidence(
+                                 tuple(seen[cid] for cid in sorted(returned)), True,
+                                 "return_direction"))
+    return taken, returned_event
 
 
 def _floor_weight_verified(

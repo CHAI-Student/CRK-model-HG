@@ -44,7 +44,7 @@ CLOSE 2차 패스(교차존 페널티·고스트 원장)도 마찬가지다 — 
 | `freezer_take_windows.py` | 취출 구간으로 확보한 종류를 여러 음수 채널에 공동 배정, 충돌로 지워진 종류 최소 보존 | `resolve_take_windows()` |
 | `freezer_episode.py` | 초기 하중·연속 감소·미확정 양수 채널 연결, 동시 종류와 미배정 취출 수량 복원 | `fold_initial_load()`, `fold_unmatched_tray_load()`, `recover_unbilled_take()` |
 | `freezer_channel_load.py` | 물리 채널의 안정값 연속성으로 첫 하중과 다음 취출 연결, 여러 층의 초기 하중 공동 검증·해당 구간 재판정 | `fold_channel_load()` |
-| `freezer_round_trip.py` | 같은 층의 독립 취출·전량 반납을 영상 방향과 연속 안정 하중으로 먼저 확인, 트레이 분해로 인한 잔여 청구 방지 | `fold_same_floor_round_trips()` |
+| `freezer_round_trip.py` | 같은 층 전량 반납 확인, 다른 트레이의 독립 취출이 끼인 왕복은 공유 원시 샘플로 분리 | `fold_same_floor_round_trips()`, `fold_interleaved_channel_round_trip()` |
 | `pending_weights.py` | 반납 대기 관측의 후속 안정화 확인, 같은 채널·시각·값으로 겹친 앞부분은 1회 계산하고 추가 취출 보존 | `reconcile_pending_weights()` |
 | `journal.py` | append-only JSONL + 일자 로테이션, replay(G2.5 훅) | `EventJournal.append/replay`, `event_to_dict/from_dict` |
 | `archive.py` | 세션 YAML 아카이브 — 오판정 사후 분석의 정본 | `SessionArchive.save/find/latest/annotate_ground_truth` |
@@ -177,6 +177,12 @@ PARTIAL의 합성 점수 하한은 이동 관측과 유일 수량 해를 검증�
 (`freezer_returns.match_session_weight_return`). ④ 순변화가 작아도 상품 크기 하강·상승이 모두
 있던 무청구 층은 `review`다. 상품 크기 기준은 가장 가벼운 등록 상품의 절반이다
 (`core/profiles.product_size_floor`).
+
+2026-12-01 부분 반납 보완은 `yoona.md#freezer-partial-return-20261201`에 있다. 한 트리거의
+여러 취출 뒤 반납, 다른 트레이 취출이 끼인 왕복, 반납으로 확인되는 미지원 다개 청구를
+원시 채널·영상 근거가 유일하게 설명할 때만 보완한다. `weight_mismatch`의 세션 반납도
+반증된 방향 SKU를 제외한 관측 후보에 한해 검사한다. 기존 취출 근거가 있는 다개 청구는
+재분해하지 않으며, 대기·샘플 단절·후보 모호성은 그대로 검토 대상으로 남긴다.
 
 이동이 성립하면 관측 반납 무게를 출발 존 net에는 더하고 반납 존 net에서는 뺀다.
 2층 보정과 4층 재solve는 이 보정 net을 함께 사용한다. 예를 들어 1층에서 200g 취출 후
