@@ -605,6 +605,7 @@ class CloseSettler:
         products = tuple(self._products_provider()) if self._products_provider else ()
         ok, channel_load_zones = preserve(fold_channel_load(
             ok, profiles, self.default_profile, products, notes, router=self.router,
+            cfg=self.cross_zone,
         ))
         ok, initial_load_zones = preserve(fold_initial_load(
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
