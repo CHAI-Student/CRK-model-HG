@@ -23,6 +23,26 @@ class FreezerReturnEvidence:
 
 
 @dataclass(frozen=True)
+class ChannelWeightEvidence:
+    """물리 채널별 변화와 시작/종료 안정 구간. 트리거 간 연결에만 사용한다.
+
+    delta_grams는 분석기가 채택한 변화량(비활성 채널은 0)이다. 안정 구간의
+    시간과 값은 원시 샘플에서 보존하며, 상품 무게로 역산하지 않는다.
+    """
+
+    channel: int
+    delta_grams: float
+    start_median: float
+    end_median: float
+    start_span: float
+    end_span: float
+    start_ts: float
+    start_end_ts: float
+    end_start_ts: float
+    end_ts: float
+
+
+@dataclass(frozen=True)
 class FreezerMovementEvidence:
     """최종 delta와 별도로 보존하는 냉동 영상·채널 증거.
 
@@ -41,6 +61,7 @@ class FreezerMovementEvidence:
     stable_channel_deltas: tuple[float, ...] = ()
     take_windows: tuple[TakeWindow, ...] = ()
     take_pairs: tuple[TakePair, ...] = ()
+    channel_weights: tuple[ChannelWeightEvidence, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -44,6 +44,7 @@ from crk_model.ledger.freezer_carried_out import (
     ghost_exempt_classes,
 )
 from crk_model.ledger.freezer_carried_over import suppress_carried_over_partials
+from crk_model.ledger.freezer_channel_load import fold_channel_load
 from crk_model.ledger.freezer_close_checks import (
     channel_verified_complete,
     fold_contact_release,
@@ -602,6 +603,9 @@ class CloseSettler:
             return result
 
         products = tuple(self._products_provider()) if self._products_provider else ()
+        ok, channel_load_zones = preserve(fold_channel_load(
+            ok, profiles, self.default_profile, products, notes, router=self.router,
+        ))
         ok, initial_load_zones = preserve(fold_initial_load(
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
             router=self.router,
@@ -737,7 +741,8 @@ class CloseSettler:
             protected_zones=(protected | unsupported_count_zones
                              | vision_identity_zones | ordered_identity_zones
                              | unassigned_tray_zones | take_combo_zones | take_window_zones
-                             | initial_load_zones | tray_load_zones | episode_zones),
+                             | initial_load_zones | tray_load_zones | episode_zones
+                             | channel_load_zones),
             protected_through=preserved_through,
         )
 

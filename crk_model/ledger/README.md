@@ -43,6 +43,7 @@ CLOSE 2차 패스(교차존 페널티·고스트 원장)도 마찬가지다 — 
 | `freezer_vision_identity.py` | 안정 채널·취출 근거가 지지하는 종류·수량 보존, 공유 취출 순서로 두 층 배정, 단일 채널·두 트레이의 유일 조합 복구 | `preserve_take_identity()`, `channel_supported_partial()`, `resolve_shared_take_order()`, `recover_take_supported_combo()`, `recover_unassigned_trays()` |
 | `freezer_take_windows.py` | 취출 구간으로 확보한 종류를 여러 음수 채널에 공동 배정, 충돌로 지워진 종류 최소 보존 | `resolve_take_windows()` |
 | `freezer_episode.py` | 초기 하중·연속 감소·미확정 양수 채널 연결, 동시 종류와 미배정 취출 수량 복원 | `fold_initial_load()`, `fold_unmatched_tray_load()`, `recover_unbilled_take()` |
+| `freezer_channel_load.py` | 물리 채널·공유 안정 샘플로 첫 하중과 다음 취출 연결, 해당 구간만 재판정 | `fold_channel_load()` |
 | `journal.py` | append-only JSONL + 일자 로테이션, replay(G2.5 훅) | `EventJournal.append/replay`, `event_to_dict/from_dict` |
 | `archive.py` | 세션 YAML 아카이브 — 오판정 사후 분석의 정본 | `SessionArchive.save/find/latest/annotate_ground_truth` |
 | `__init__.py` | 공개 표면 (배리어·정산기·설정 dataclass·저널·이벤트) | — |

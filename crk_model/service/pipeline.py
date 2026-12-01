@@ -37,6 +37,7 @@ from crk_model.ingest.loadcell import (
 from crk_model.judgment.interfaces import JudgmentContext
 from crk_model.judgment.router import JudgmentRouter
 from crk_model.ledger.events import (
+    ChannelWeightEvidence,
     FreezerMovementEvidence,
     FreezerReturnEvidence,
     TriggerEvent,
@@ -361,6 +362,14 @@ class TriggerPipeline:
                 stable_channels,
                 trace.take_windows,
                 trace.take_pairs,
+                tuple(ChannelWeightEvidence(
+                    level.channel,
+                    next((event.delta_grams for event in analysis.events
+                          if event.channel == level.channel), 0.0),
+                    level.start_median, level.end_median, level.start_span, level.end_span,
+                    req.loadcells[0].ts, req.loadcells[2].ts,
+                    req.loadcells[-3].ts, req.loadcells[-1].ts,
+                ) for level in analysis.terminal_levels) if len(req.loadcells) >= 6 else (),
             )
             if (analysis.stabilized and not analysis.trailing_return_stabilized
                     and trace.freezer_movement.return_candidates):

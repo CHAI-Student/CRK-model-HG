@@ -31,6 +31,7 @@ from crk_model.core.types import (
     WeightSegment,
 )
 from crk_model.ledger.events import (
+    ChannelWeightEvidence,
     FreezerMovementEvidence,
     FreezerReturnEvidence,
     TriggerEvent,
@@ -57,6 +58,7 @@ def movement_to_dict(evidence: FreezerMovementEvidence) -> dict:
         "stable_channel_deltas": list(evidence.stable_channel_deltas),
         "take_windows": [asdict(w) for w in evidence.take_windows],
         "take_pairs": [asdict(p) for p in evidence.take_pairs],
+        "channel_weights": [asdict(c) for c in evidence.channel_weights],
     }
 
 
@@ -127,6 +129,8 @@ def event_from_dict(d: dict) -> TriggerEvent:
                 tuple(d["freezer_movement"].get("stable_channel_deltas", ())),
                 tuple(TakeWindow(**w) for w in d["freezer_movement"].get("take_windows", ())),
                 tuple(TakePair(**p) for p in d["freezer_movement"].get("take_pairs", ())),
+                tuple(ChannelWeightEvidence(**c)
+                      for c in d["freezer_movement"].get("channel_weights", ())),
             ) if d.get("freezer_movement") is not None else None
         ),
     )
