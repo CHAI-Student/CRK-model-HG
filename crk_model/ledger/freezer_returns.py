@@ -105,7 +105,7 @@ def match_movement_return(
 def match_same_floor_take_bundle(
     event: TriggerEvent, earlier_events: Sequence[TriggerEvent], lots: Sequence[TakeLot],
     tolerance: float, minimum: float, *, take_gate: float | None = None,
-    count_unit_slack: float = 5.0,
+    count_unit_slack: float = 5.0, near_factor: float = 2.0,
 ) -> ReturnMatch | None:
     """새 취출 구간으로 확인한 한 묶음이 같은 층에 전량 돌아온 경우.
 
@@ -141,7 +141,7 @@ def match_same_floor_take_bundle(
                        and take_gate is not None and len(take.judgment.products) >= 2
                        and {pc.product.class_id for pc in take.judgment.products} <= simultaneous
                        and abs(-take.delta_weight - registered)
-                       <= 2 * (take_gate + count_unit_slack * (n - 1)))
+                       <= near_factor * (take_gate + count_unit_slack * (n - 1)))
     if adjusted_bundle:
         # 초기 하중을 합친 묶음은 안정 끝점을 만들지 않았다. 이미 검증한 상품·수량의
         # 등록 합계와 반납 분석값/안정값이 모두 맞을 때만 전량 반납을 확인한다.

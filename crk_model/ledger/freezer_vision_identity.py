@@ -57,6 +57,7 @@ def _single_stable_drop(e: TriggerEvent, profile: SensorProfile) -> float | None
 def channel_supported_partial(
     events: Sequence[TriggerEvent], profile: SensorProfile, product: ActiveProduct, count: int,
     *, count_unit_slack: float = 5.0, min_confidence: float = 0.8,
+    near_factor: float = 2.0,
 ) -> bool:
     """영상 1위·유일 취출 방향·안정 채널이 지지한 near-gate 청구를 CLOSE에서 유지.
 
@@ -85,7 +86,7 @@ def channel_supported_partial(
             != {product.class_id}):
         return False
     # 트리거 near-gate와 같은 폭이며 별도 허용오차를 늘리지 않는다.
-    near = 2.0 * (profile.count_gate + count_unit_slack * (count - 1))
+    near = near_factor * (profile.count_gate + count_unit_slack * (count - 1))
     return abs(drop - product.unit_weight * count) <= near
 
 

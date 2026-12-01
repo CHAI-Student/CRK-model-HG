@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -32,6 +33,7 @@ from crk_model.core.types import (
     ProductCount,
     ZoneBasket,
 )
+from crk_model.judgment.router import JudgmentRouter
 from crk_model.ledger.cross_zone import (
     CrossZonePenaltyConfig,
     apply_cross_zone_penalty,
@@ -54,6 +56,7 @@ from crk_model.ledger.freezer_close_checks import (
 from crk_model.ledger.freezer_episode import (
     fold_initial_load,
     fold_unmatched_tray_load,
+    is_return_boundary,
     recover_unbilled_take,
 )
 from crk_model.ledger.freezer_movements import resolve_mixed_movements
@@ -153,6 +156,11 @@ def _profile(
     return profiles.get(zone, default)
 
 
+def _event_end_ts(event: TriggerEvent) -> float:
+    return max((event.ts, *event.change_timestamps,
+                *(s.end_ts for s in event.segments)))
+
+
 def _notes_for_zone(notes: Sequence[str], zone: int) -> tuple[str, ...]:
     """OPS 로그용 근사 매칭: note 문자열이 `zone{N}:` 또는 `zone{N}->`로 시작하는
     패턴에 걸리는 것만 해당 zone에 귀속시킨다. `zone{N}` 뒤에 경계 구분자
@@ -218,6 +226,7 @@ def _pass_returns(
     notes: list[str] | None = None,
     take_floor: float = float("inf"),
     count_unit_slack: float = 5.0,
+    near_factor: float = 2.0,
 ) -> tuple[dict[int, _Basket], list[tuple[int, float]], dict[int, float], set[int], set[int]]:
     """시간순 반납 매칭. 냉동 이동량은 출발 존에 +, 반납 존에 -로 보존한다.
 
@@ -251,6 +260,7 @@ def _pass_returns(
                     e, events, eligible, tol,
                     prof.min_trigger_delta_grams or prof.min_weight_change_grams,
                     take_gate=prof.count_gate, count_unit_slack=count_unit_slack,
+                    near_factor=near_factor,
                 )
                 if bundle is not None:
                     matched = bundle
@@ -497,7 +507,8 @@ class CloseSettler:
         # 스냅샷 provider(ActiveProductStore)를 주입한다. None이면 페널티
         # 패스 비활성 (기존 테스트/직접 생성 하위호환).
         active_products_provider: Callable[[], Sequence[ActiveProduct]] | None = None,
-        count_unit_slack: float = 5.0,
+        router: JudgmentRouter | None = None,
+        count_unit_slack: float | None = None,
         # 냉동 close 재solve의 개수당 게이트 가산(g) — 판정층 gate_n과 동일
         # 원칙 (설계 3a, docs/devdoc/design/0722_issue16_arbitration_design.md). I3 게이트를
         # 쓰는 두 지점(판정·정산)이 같은 산식을 유지해야 한다. 0 = flat 게이트.
@@ -550,7 +561,11 @@ class CloseSettler:
         self.cross_zone = cross_zone or CrossZonePenaltyConfig()
         self.ghost = ghost or GhostLedgerConfig()
         self._products_provider = active_products_provider
-        self.count_unit_slack = count_unit_slack
+        self.router = router or JudgmentRouter(
+            count_unit_slack=5.0 if count_unit_slack is None else count_unit_slack)
+        if count_unit_slack is not None and count_unit_slack != self.router.count_unit_slack:
+            raise ValueError("CLOSE and judgment must use the same count_unit_slack")
+        self.count_unit_slack = self.router.count_unit_slack
         self.vision_combo = vision_combo
         self.combo_min_vote_ratio = combo_min_vote_ratio
         self.combo_min_conf = combo_min_conf
@@ -571,18 +586,34 @@ class CloseSettler:
 
         notes: list[str] = []
         ok = _ok_events(events)
+        # 보호 범위는 보정한 이벤트의 끝까지다. 이후 독립 취출까지 층 전체를
+        # 잠그지 않으며, 앞선 보정/반납 수량은 마지막 재solve가 바꾸지 않는다.
+        preserved_through: dict[int, float] = {}
+
+        def preserve(
+            result: tuple[list[TriggerEvent], set[int]],
+        ) -> tuple[list[TriggerEvent], set[int]]:
+            revised, zones = result
+            previous = {(e.zone, e.ts): e for e in ok}
+            for e in revised:
+                if e.zone in zones and previous.get((e.zone, e.ts)) != e:
+                    preserved_through[e.zone] = max(
+                        preserved_through.get(e.zone, float("-inf")), _event_end_ts(e))
+            return result
+
         products = tuple(self._products_provider()) if self._products_provider else ()
-        ok, initial_load_zones = fold_initial_load(
+        ok, initial_load_zones = preserve(fold_initial_load(
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
-        )
-        ok, vision_identity_zones = preserve_take_identity(
+            router=self.router,
+        ))
+        ok, vision_identity_zones = preserve(preserve_take_identity(
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
-        )
-        ok, ordered_identity_zones = resolve_shared_take_order(
+        ))
+        ok, ordered_identity_zones = preserve(resolve_shared_take_order(
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
             min_confidence=self.combo_min_conf,
-        )
+        ))
         # 0723 세션 고스트 원장 — cross_zone보다 먼저: active에서 유령 후보를
         # 강등해 두면 cross_zone 재판정의 채택 후보에서도 밀려난다 (ses-11).
         if self.ghost.mode != "off" and self._products_provider is not None:
@@ -596,6 +627,7 @@ class CloseSettler:
                 # 에피소드 중복 제거의 오염 창 상수 (이슈 #22 ses-6) — 카메라
                 # 계약 상수라 cross_zone.enabled와 무관하게 항상 전달한다.
                 window_cfg=self.cross_zone,
+                router=self.router,
             )
         # 0711 교차존 비전 오염 페널티 (CLOSE 2차 패스) — 워터마크(F8) 덕분에
         # 이 시점에는 늦게 도착한 연장 병합 이벤트까지 전부 EventLog에 있다.
@@ -608,6 +640,7 @@ class CloseSettler:
                 self.cross_zone,
                 notes,
                 self.default_profile,
+                router=self.router,
             )
         error_zones = sorted(
             {
@@ -628,56 +661,65 @@ class CloseSettler:
             ok, profiles, self.default_profile, notes,
             count_unit_slack=self.count_unit_slack,
             floor=floor if products else None,
+            near_factor=self.router.freezer_near_factor,
         )
         ok = suppress_partial_fingerprint_duplicates(
             ok, profiles, products, self.default_profile, notes, self.cross_zone,
             count_unit_slack=self.count_unit_slack,
+            router=self.router,
         )
         ok = split_tray_movements(
             ok, profiles, self.default_profile, floor, notes,
             count_unit_slack=self.count_unit_slack,
         )
-        ok, tray_load_zones = fold_unmatched_tray_load(
+        ok, tray_load_zones = preserve(fold_unmatched_tray_load(
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
-        )
+        ))
         ok = resolve_mixed_movements(
             ok, profiles, products, self.default_profile, notes,
             count_unit_slack=self.count_unit_slack,
+            router=self.router,
         )
-        ok, take_window_zones = resolve_take_windows(
+        ok, take_window_zones = preserve(resolve_take_windows(
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack,
-        )
-        ok, unassigned_tray_zones = recover_unassigned_trays(
+        ))
+        ok, unassigned_tray_zones = preserve(recover_unassigned_trays(
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
-        )
-        ok, take_combo_zones = recover_take_supported_combo(
+        ))
+        ok, take_combo_zones = preserve(recover_take_supported_combo(
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
-        )
+        ))
         ok = recover_partial_count(ok, profiles, self.default_profile, notes)
-        ok, episode_zones = recover_unbilled_take(
+        ok, episode_zones = preserve(recover_unbilled_take(
             ok, profiles, self.default_profile, products, notes, self.cross_zone,
             count_unit_slack=self.count_unit_slack,
-        )
+            near_factor=self.router.freezer_near_factor,
+        ))
         ok, folded_review = fold_contact_release(ok, profiles, self.default_profile, floor, notes)
         # 2026-11-26 carried-out 정체성 (freezer_carried_out, yoona.md
         # #freezer-carried-out-20261126): 같은 무게대 두 상품 중 다음 층으로 들려
         # 나간 쪽으로 1개 청구의 정체성을 바꾼다. 반납 매칭이 바뀐 정체성을 보도록
         # 반납 정산 전에 두고, 바꾼 층은 CLOSE 재solve가 무게 스냅으로 되돌리지
         # 않게 보존한다.
-        ok, carried_out_zones = adopt_carried_out_identity(
+        ok, carried_out_zones = preserve(adopt_carried_out_identity(
             ok, profiles, products, self.default_profile, notes,
-        )
-        ok, unsupported_count_zones = suppress_unsupported_multi_counts(
+        ))
+        ok, unsupported_count_zones = preserve(suppress_unsupported_multi_counts(
             ok, profiles, self.default_profile, notes,
-        )
+        ))
 
         baskets, unmatched, net_adjustments, protected, return_review = _pass_returns(
             ok, profiles, self.default_profile, freezer_cross_zone=True, notes=notes,
             take_floor=floor, count_unit_slack=self.count_unit_slack,
+            near_factor=self.router.freezer_near_factor,
         )
+        return_end = max((_event_end_ts(e) for e in ok if is_return_boundary(
+            e, _profile(profiles, e.zone, self.default_profile))), default=float("-inf"))
+        for zone in protected:
+            preserved_through[zone] = max(preserved_through.get(zone, float("-inf")), return_end)
         protected |= carried_out_zones
         return_review |= folded_review
         masked = masked_movement_zones(ok, profiles, self.default_profile, floor, notes)
@@ -696,6 +738,7 @@ class CloseSettler:
                              | vision_identity_zones | ordered_identity_zones
                              | unassigned_tray_zones | take_combo_zones | take_window_zones
                              | initial_load_zones | tray_load_zones | episode_zones),
+            protected_through=preserved_through,
         )
 
         # OPS 로그용: basket이 비어 있어도(예: unmatched_return만 있던 zone)
@@ -917,6 +960,52 @@ class CloseSettler:
             if not hit:
                 notes.append(f"unmatched_return:zone{zone}:{wt:+.1f}g")
 
+    def _resolve_later_takes(
+        self, baskets: dict[int, _Basket], zone: int, cutoff: float,
+        events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
+        notes: list[str], default_profile: SensorProfile,
+    ) -> None:
+        """보호된 이력 뒤의 독립 취출만 별도 basket/net으로 재검증한다.
+
+        뒤에 반납이 있거나 시간/채널이 겹치면 분리하지 않는다. 이미 차감된
+        수량과 앞선 후보는 재solve 입력에 포함하지 않고, 남아 있는 수량에만 합친다.
+        """
+        profile = _profile(profiles, zone, default_profile)
+        tail = [e for e in events if e.zone == zone and e.ts > cutoff]
+        small = profile.min_trigger_delta_grams or profile.min_weight_change_grams
+        if (profile.weight_is_discriminative or not tail
+                or any(not math.isfinite(e.delta_weight) or e.delta_weight > 0
+                       or is_return_boundary(e, profile)
+                       or any(s.start_ts <= cutoff or s.delta_grams >= small for s in e.segments)
+                       or (e.freezer_movement and any(not math.isfinite(d) or d >= small for d in (
+                           *e.freezer_movement.channel_deltas,
+                           *e.freezer_movement.stable_channel_deltas))) for e in tail)):
+            return
+        later = _Basket()
+        for e in tail:
+            if e.delta_weight < 0:
+                for pc in e.judgment.products:
+                    later.add(pc.product, pc.count)
+        before = dict(later.counts)
+        whole = baskets[zone]
+        if not before or any(whole.counts.get(pid, 0) < n for pid, n in before.items()):
+            return
+        scoped_notes: list[str] = []
+        self._freezer_resolve(
+            {zone: later}, [e for e in events if e.zone != zone or e.ts > cutoff],
+            profiles, scoped_notes, default_profile,
+        )
+        # 같은 SKU가 앞선 보호 이력에도 있으면 두 부분을 합친 재고 한도를 확인한다.
+        for p, n in later.items():
+            if whole.counts.get(p.product_id, 0) - before.get(p.product_id, 0) + n > p.stock_qty:
+                return
+        for pid, n in before.items():
+            whole.set_count(pid, whole.counts[pid] - n)
+        for p, n in later.items():
+            whole.add(p, n)
+        notes.append(f"zone{zone}:freezer_later_take_resolve:after={cutoff:.3f}")
+        notes.extend(scoped_notes)
+
     def _freezer_resolve(
         self,
         baskets: dict[int, _Basket],
@@ -927,6 +1016,7 @@ class CloseSettler:
         *,
         net_adjustments: Mapping[int, float] | None = None,
         protected_zones: set[int] | None = None,
+        protected_through: Mapping[int, float] | None = None,
     ) -> None:
         """4층: freezer 부호있는 net basket 재solve (불안정 close 대비, QA Q6)."""
         # 세션 스코프 콤보 자격 제외 재료 — zone 루프 밖에서 1회 계산.
@@ -948,6 +1038,10 @@ class CloseSettler:
         for zone, b in list(baskets.items()):
             if zone in (protected_zones or ()):
                 notes.append(f"zone{zone}:freezer_identity_ledger_preserved")
+                cutoff = (protected_through or {}).get(zone)
+                if cutoff is not None:
+                    self._resolve_later_takes(baskets, zone, cutoff, events, profiles,
+                                              notes, default_profile)
                 continue
             exempt = ghost_exempt.get(zone, frozenset()) & set(all_ghosts)
             ghosts = {c: zs for c, zs in all_ghosts.items() if c not in exempt}
@@ -974,6 +1068,7 @@ class CloseSettler:
                             [e for e in events if e.zone == zone], prof, p, c_inc,
                             count_unit_slack=self.count_unit_slack,
                             min_confidence=self.combo_min_conf,
+                            near_factor=self.router.freezer_near_factor,
                         )):
                     notes.append(f"zone{zone}:freezer_close_take_supported:"
                                  f"keep={p.product_id}={c_inc}")

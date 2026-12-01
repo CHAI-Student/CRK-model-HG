@@ -137,13 +137,23 @@ class JudgmentRouter:
         # (weight_is_discriminative)은 항상 flat. 0 = 구 동작.
     ):
         self.pipeline: list[PipelineEntry] = (
-            list(pipeline) if pipeline is not None else default_pipeline()
+            list(pipeline) if pipeline is not None else default_pipeline(
+                FreezerVisionFirstStrategy(count_unit_slack=count_unit_slack))
         )
         self._count_unit_slack = count_unit_slack
 
         self.telemetry: Counter[str] = Counter()  # 전략별 히트율
         # I8: solve=None인 전략 기록. 24h+ soak에서 무상한 성장 방지 (deque)
         self.miss_log: deque[str] = deque(maxlen=256)
+
+    @property
+    def count_unit_slack(self) -> float:
+        return self._count_unit_slack
+
+    @property
+    def freezer_near_factor(self) -> float:
+        return next((entry.near_factor for entry in self.pipeline
+                     if isinstance(entry, FreezerVisionFirstStrategy)), 2.0)
 
     def judge(self, ctx: JudgmentContext) -> JudgmentResult:
         for entry in self.pipeline:

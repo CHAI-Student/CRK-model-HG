@@ -17,6 +17,7 @@ from crk_model.ledger.events import TriggerEvent
 
 def _weight_decisively_inconsistent(
     target: float, product: ActiveProduct, gate: float, slack: float,
+    near_factor: float = 2.0,
 ) -> bool:
     """어떤 개수 n(≥1)으로도 |target − n·w| ≤ 2·gate_n(n) 근접 밴드에 들지
     못하면 True. gate_n(n) = gate + slack·(n−1) — I3 n-스케일 게이트와 같다."""
@@ -25,7 +26,7 @@ def _weight_decisively_inconsistent(
         return False
     max_n = max(1, min(product.stock_qty, int(max(target, 0.0) // w) + 2))
     return all(
-        abs(target - n * w) > 2.0 * (gate + slack * (n - 1))
+        abs(target - n * w) > near_factor * (gate + slack * (n - 1))
         for n in range(1, max_n + 1)
     )
 
@@ -34,6 +35,7 @@ def suppress_carried_over_partials(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
     default_profile: SensorProfile, notes: list[str], count_unit_slack: float = 5.0,
     floor: float | None = None,
+    *, near_factor: float = 2.0,
 ) -> list[TriggerEvent]:
     """앞서 과금된 상품을 손에 든 채 다른 층을 열었을 때 그 상품이 다시
     과금되는 것을 막는다 (2026-11-19 ses-1-1795061395 zone2: zone1 97을 든
@@ -69,7 +71,8 @@ def suppress_carried_over_partials(
             if other is not event and other.status == "ok" and other.ts < event.ts
             and other.judgment.status in (JudgmentStatus.COMPLETE, JudgmentStatus.PARTIAL)
         ]
-        lifted = _lifted_during(event, earlier, floor, profile.count_gate, count_unit_slack)
+        lifted = _lifted_during(
+            event, earlier, floor, profile.count_gate, count_unit_slack, near_factor)
         if not held and not lifted:
             continue
         billed_before = {pc.product.class_id for other in earlier for pc in other.judgment.products}
@@ -82,7 +85,8 @@ def suppress_carried_over_partials(
             others = sum(o.product.unit_weight * o.count
                          for o in event.judgment.products if o is not pc)
             target = -event.delta_weight - others
-            if _weight_decisively_inconsistent(target, pc.product, gate, count_unit_slack):
+            if _weight_decisively_inconsistent(
+                    target, pc.product, gate, count_unit_slack, near_factor):
                 dropped.append(pc)
         if not dropped:
             continue
@@ -109,6 +113,7 @@ def suppress_carried_over_partials(
 def _lifted_during(
     event: TriggerEvent, earlier: Sequence[TriggerEvent], floor: float | None,
     gate: float, slack: float,
+    near_factor: float = 2.0,
 ) -> set[int]:
     """다른 층에서 이 이벤트가 열린 동안 무게가 빠진(꺼낸) 앞선 과금 이벤트의 상품 클래스.
 
@@ -138,6 +143,6 @@ def _lifted_during(
             rest = sum(o.product.unit_weight * o.count for o in other.judgment.products
                        if o is not pc)
             if not _weight_decisively_inconsistent(
-                    -other.delta_weight - rest, pc.product, gate, slack):
+                    -other.delta_weight - rest, pc.product, gate, slack, near_factor):
                 lifted.add(pc.product.class_id)
     return lifted

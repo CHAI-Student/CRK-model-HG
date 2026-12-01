@@ -218,7 +218,11 @@ confidence로 최종 선택한다(냉장 기본 경로).
 전부 `MODEL__JUDGMENT__*`이며 `service/model_service.py`가 `FreezerVisionFirstStrategy`
 인스턴스와 `default_pipeline(partial_min_confidence=..., partial_impossible_factor=...)`,
 `JudgmentRouter(count_unit_slack=...)`
-로 주입한다. 카탈로그 정본은 [04. 설정 레퍼런스](../../docs/04-configuration.md).
+로 주입한다. 같은 라우터를 `TriggerPipeline`과 `CloseSettler`가 공유한다.
+CLOSE의 초기 하중·고스트·교차층·중복 후보 제거·혼합 이동 재판정도 이 라우터를 쓴다.
+`count_unit_slack`과 냉동 `near_factor`는 복구·보존·관련 반납 검증에도 전달된다.
+공유 라우터의 `telemetry`/`miss_log`에는 트리거와 CLOSE 재판정이 함께 기록된다.
+카탈로그 정본은 [04. 설정 레퍼런스](../../docs/04-configuration.md).
 
 | 환경변수 | 기본값 | 영향 |
 |---|---|---|
@@ -300,9 +304,12 @@ confidence로 최종 선택한다(냉장 기본 경로).
    강등하지만 청구 자체는 성립). 9.3은 프로파일을 가리지 않고 자체 conf 하한도 없다 —
    저증거 청구를 완전히 막으려면 9.3에도 하한을 두거나 냉동에서 9.2 뒤로 두지 않는
    배치를 검토해야 한다.
-8. **`MODEL__JUDGMENT__*` 노브는 현재 트리거 판정 경로에만 도달한다.**
-   `ledger/cross_zone.py`·`ledger/ghost_ledger.py`는 `router` 인자를 받지만
-   `CloseSettler`가 넘기지 않아 `JudgmentRouter()` 기본 인스턴스로 재판정한다
-   (기본 env에서는 값이 같아 동작이 일치하지만, 노브를 조정하면 CLOSE 2차 패스만
-   구 임계로 도는 불일치가 생긴다). 노브를 실제로 튜닝해 운영할 때는 라우터
-   주입 배선을 함께 검토할 것.
+8. **운영 라우터를 CLOSE의 모든 재판정에 전달할 것.** `CloseSettler.router`가
+   공통 설정의 소스다. helper의 기본 라우터 생성은 직접 호출 하위호환용이며,
+   운영 경로에서 기본 인스턴스로 바꾸면 비기본 `COUNT_OCCAM` 등의 설정이 유실된다.
+   직접 생성한 `CloseSettler`에 라우터와 다른 `count_unit_slack`을 함께 주면 오류다.
+9. **`PARTIAL_MIN_CONFIDENCE`를 모든 PARTIAL의 공통 결제 컷으로 사용하지 말 것.**
+   기존 near-gate/identity 폴백의 하한이다. CLOSE의 `freezer_episode_take`는 진입 컷을
+   통과한 이동 구간과 유일한 수량 해를 별도로 검증하고 PARTIAL로 복구한다.
+   ses-18 삼계탕의 합성 점수 `.1507`은 유지한다. 이 예외는 bbox 진입 컷 완화가 아니다.
+   자세한 공통 정책은 [판정과 정산 §1](../../docs/03-judgment-and-settlement.md#불변식-i-v-이슈-15-신설).

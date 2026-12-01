@@ -148,9 +148,36 @@ class ModelService:
         # 판정(pipeline)·정산(settler)·잠정 집계(gateway interim)의 tolerance
         # 단일 소스 원칙: 존 미지정 시 폴백 프로파일을 세 경로 모두 같은 값으로
         # 주입한다 (cabinet_type=freezer인데 정산만 냉장 ±5g로 계산되는 불일치 방지).
+        judgment_router = JudgmentRouter(default_pipeline(
+            freezer_strategy=FreezerVisionFirstStrategy(
+                single_share=self.settings.judgment_single_share,
+                combo_share=self.settings.judgment_combo_share,
+                near_factor=self.settings.judgment_near_factor,
+                refit_share=self.settings.judgment_refit_share,
+                count_unit_slack=self.settings.judgment_count_unit_slack,
+                conf_override=self.settings.judgment_conf_override,
+                conf_margin=self.settings.judgment_conf_margin,
+                refit_arb_conf_floor=self.settings.judgment_refit_arb_conf_floor,
+                count_occam=self.settings.judgment_count_occam,
+                segment_combo=self.settings.judgment_segment_combo,
+                segment_combo_min_segments=(
+                    self.settings.judgment_segment_combo_min_segments
+                ),
+                partial_min_confidence=(
+                    self.settings.judgment_partial_min_confidence
+                ),
+                mixed_kind_demotion=self.settings.judgment_mixed_kind_demotion,
+            ),
+            partial_min_confidence=self.settings.judgment_partial_min_confidence,
+            partial_impossible_factor=(
+                self.settings.judgment_partial_impossible_factor
+            ),
+            strict_count_occam=self.settings.judgment_strict_count_occam,
+        ), count_unit_slack=self.settings.judgment_count_unit_slack)
         self.settler = CloseSettler(
             self.settings.error_policy,
             default_profile=self._default_profile,
+            router=judgment_router,
             cross_zone=cross_zone,
             ghost=ghost,
             active_products_provider=products_provider,
@@ -198,32 +225,7 @@ class ModelService:
             detector, self._profiles, self.snapshots, default_profile=self._default_profile,
             # I-V 판정 노브 (MODEL__JUDGMENT__*, 이슈 #15) — env로 주입된
             # FreezerVisionFirst 임계를 라우터에 배선.
-            router=JudgmentRouter(default_pipeline(
-                freezer_strategy=FreezerVisionFirstStrategy(
-                    single_share=self.settings.judgment_single_share,
-                    combo_share=self.settings.judgment_combo_share,
-                    near_factor=self.settings.judgment_near_factor,
-                    refit_share=self.settings.judgment_refit_share,
-                    count_unit_slack=self.settings.judgment_count_unit_slack,
-                    conf_override=self.settings.judgment_conf_override,
-                    conf_margin=self.settings.judgment_conf_margin,
-                    refit_arb_conf_floor=self.settings.judgment_refit_arb_conf_floor,
-                    count_occam=self.settings.judgment_count_occam,
-                    segment_combo=self.settings.judgment_segment_combo,
-                    segment_combo_min_segments=(
-                        self.settings.judgment_segment_combo_min_segments
-                    ),
-                    partial_min_confidence=(
-                        self.settings.judgment_partial_min_confidence
-                    ),
-                    mixed_kind_demotion=self.settings.judgment_mixed_kind_demotion,
-                ),
-                partial_min_confidence=self.settings.judgment_partial_min_confidence,
-                partial_impossible_factor=(
-                    self.settings.judgment_partial_impossible_factor
-                ),
-                strict_count_occam=self.settings.judgment_strict_count_occam,
-            ), count_unit_slack=self.settings.judgment_count_unit_slack),
+            router=judgment_router,
             motion_evidence_enabled=self.settings.motion_evidence_enabled,
             freezer_direction_configs=freezer_direction_configs,
             motion_evidence_floor_px=self.settings.motion_evidence_floor_px,

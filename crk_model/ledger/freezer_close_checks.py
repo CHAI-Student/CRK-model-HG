@@ -247,6 +247,7 @@ def suppress_partial_fingerprint_duplicates(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
     products: Sequence[ActiveProduct], default: SensorProfile, notes: list[str],
     cfg: CrossZonePenaltyConfig, *, count_unit_slack: float = 5.0,
+    router: JudgmentRouter | None = None,
 ) -> list[TriggerEvent]:
     """⑥ 다른 층의 무게 검증된 COMPLETE 청구와 같은 클래스·같은 영상 지문이
     겹치는 창에서 PARTIAL로 다시 청구됐고, 그 PARTIAL 무게가 그 상품의 어떤 개수와도
@@ -260,7 +261,7 @@ def suppress_partial_fingerprint_duplicates(
     채널의 PARTIAL이 남아 재판정 결과가 달라진다."""
     if not products:
         return list(events)
-    router = JudgmentRouter()
+    router = router or JudgmentRouter(count_unit_slack=count_unit_slack)
     out = list(events)
     for i, p in enumerate(out):
         prof = profiles.get(p.zone, default)
@@ -282,7 +283,7 @@ def suppress_partial_fingerprint_duplicates(
                           and abs(target - pc.product.unit_weight * pc.count)
                           > prof.count_gate + count_unit_slack * (pc.count - 1))
             if not near_multi and not _weight_decisively_inconsistent(
-                target, pc.product, prof.count_gate, count_unit_slack,
+                target, pc.product, prof.count_gate, count_unit_slack, router.freezer_near_factor,
             ):
                 continue
             for c in out:

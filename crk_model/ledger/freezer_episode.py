@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from itertools import product as combinations
 
@@ -27,6 +27,7 @@ from crk_model.ledger.freezer_returns import stable_movement_delta
 def fold_initial_load(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile], default: SensorProfile,
     products: Sequence[ActiveProduct], notes: list[str], cfg: CrossZonePenaltyConfig,
+    *, router: JudgmentRouter | None = None,
 ) -> tuple[list[TriggerEvent], set[int]]:
     """첫 취출 전의 작은 양수 하중을 바로 뒤 같은 층 감소와 합친다.
 
@@ -34,6 +35,7 @@ def fold_initial_load(
     한한다. 불안정한 초기값으로 안정 끝점을 만들어내지 않는다.
     """
     out = sorted(events, key=lambda e: e.ts)
+    router = router or JudgmentRouter()
     by_class = {p.class_id: p for p in products if p.stock_qty > 0 and p.unit_weight > 0
                 and math.isfinite(p.unit_weight)}
     changed = set()
@@ -102,7 +104,7 @@ def fold_initial_load(
                            freezer_movement=replace(m, channel_deltas=channels,
                                                     stable_channel_deltas=()))
         judgment = _rejudge(
-            adjusted, adjusted.vision_candidates, profile, products, JudgmentRouter())
+            adjusted, adjusted.vision_candidates, profile, products, router)
         out[j] = replace(adjusted, judgment=replace(
             judgment, status=(JudgmentStatus.PARTIAL if judgment.products
                               else JudgmentStatus.NO_DETECTION),
@@ -138,7 +140,10 @@ def fold_unmatched_tray_load(
         if (profile.weight_is_discriminative or i == 0 or load.status != "ok"
                 or load.judgment.reason != "freezer_tray_split_return"
                 or m is None or not m.stabilized or m.stable_channel_deltas or m.return_candidates
-                or not math.isfinite(load.delta_weight) or load.delta_weight < small):
+                or not math.isfinite(load.delta_weight) or load.delta_weight < small
+                or not m.channel_deltas
+                or not all(math.isfinite(d) and d >= 0 for d in m.channel_deltas)
+                or abs(sum(m.channel_deltas) - load.delta_weight) > profile.count_gate):
             continue
         source = out[i - 1]
         if (source.zone != load.zone or abs(load.ts - source.ts - .001) > 1e-5
@@ -171,9 +176,12 @@ def fold_unmatched_tray_load(
         tm = take.freezer_movement
         stable = stable_movement_delta(tm)
         if (take.status != "ok" or take.judgment.status is not JudgmentStatus.PARTIAL
+                or not math.isfinite(take.delta_weight)
                 or take.delta_weight >= -load.delta_weight or stable is None
                 or abs(stable - take.delta_weight) > profile.count_gate
                 or len(tm.channel_deltas) != 1 or tm.return_candidates
+                or not all(math.isfinite(d) for d in tm.channel_deltas)
+                or abs(sum(tm.channel_deltas) - take.delta_weight) > profile.count_gate
                 or not windows_mutually_overlap(load, take, cfg)):
             continue
         old = {c.class_id for c in load.vision_candidates}
@@ -214,27 +222,63 @@ def fold_unmatched_tray_load(
     return out, changed
 
 
+def is_return_boundary(event: TriggerEvent, profile: SensorProfile) -> bool:
+    """다른 취출의 시각/무게를 넘겨 합치면 안 되는 반납 가능 동작."""
+    small = profile.min_trigger_delta_grams or profile.min_weight_change_grams
+    return (event.delta_weight >= small or event.freezer_return is not None
+            or bool(event.freezer_movement and any(
+                c.vote_count >= 3 for c in event.freezer_movement.return_candidates)))
+
+
+def _unbilled_groups(
+    events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile], default: SensorProfile,
+    cfg: CrossZonePenaltyConfig,
+) -> Iterator[tuple[int, list[tuple[int, TriggerEvent]]]]:
+    """반납·기존 청구·분리 영상 창을 경계로 모든 미청구 취출 구간을 순회한다."""
+    for zone in sorted({e.zone for e in events}):
+        profile = profiles.get(zone, default)
+        if profile.weight_is_discriminative:
+            continue
+        group: list[tuple[int, TriggerEvent]] = []
+        for i, event in enumerate(events):
+            boundary = is_return_boundary(event, profiles.get(event.zone, default))
+            billed = event.judgment.products and (
+                event.judgment.strategy != "freezer_initial_load_adjusted"
+                or event.freezer_movement is None or not event.freezer_movement.take_pairs)
+            if boundary or (event.zone == zone and (event.delta_weight > 0 or billed)):
+                if group:
+                    yield zone, group
+                    group = []
+                continue
+            if event.zone != zone or event.delta_weight == 0:
+                continue
+            if group and not windows_mutually_overlap(group[-1][1], event, cfg):
+                yield zone, group
+                group = []
+            group.append((i, event))
+        if group:
+            yield zone, group
+
+
 def recover_unbilled_take(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile], default: SensorProfile,
     products: Sequence[ActiveProduct], notes: list[str], cfg: CrossZonePenaltyConfig,
-    *, count_unit_slack: float = 5.0,
+    *, count_unit_slack: float = 5.0, near_factor: float = 2.0,
 ) -> tuple[list[TriggerEvent], set[int]]:
-    """청구가 사라진 층에서 미배정된 취출 종류와 순감소의 유일한 수량을 복원한다.
+    """미청구 취출 구간마다 미배정된 종류와 순감소의 유일한 수량을 복원한다.
 
     타 층에서 이미 무게로 검증된 같은 영상 후보는 재사용하지 않는다. 두 종류가
     같은 프레임의 분리된 박스로 반복 관측되면 두 종류를 모두 설명해야 한다.
+    진입 confidence를 통과한 이동 관측+무게 검증이 필수인 복구다. 최종 합성
+    점수에는 무게 미검증 identity PARTIAL의 partial_min_confidence를 적용하지 않는다.
     """
-    out = list(events)
+    out = sorted(events, key=lambda e: e.ts)
     by_class = {p.class_id: p for p in products if p.stock_qty > 0 and p.unit_weight > 0
                 and math.isfinite(p.unit_weight)}
     changed = set()
-    for zone in sorted({e.zone for e in events}):
+    for zone, group in _unbilled_groups(out, profiles, default, cfg):
         profile = profiles.get(zone, default)
         small = profile.min_trigger_delta_grams or profile.min_weight_change_grams
-        group = [(i, e) for i, e in enumerate(out) if e.zone == zone and e.delta_weight != 0]
-        # 뒤에 이어진 실제 반납 때문에 앞선 취출 복원이 취소되어서는 안 된다.
-        end = next((k for k, (_, e) in enumerate(group) if e.delta_weight > 0), len(group))
-        group = group[:end]
         if (profile.weight_is_discriminative or not group
                 or any(e.status != "ok" or e.delta_weight >= 0 or not math.isfinite(e.delta_weight)
                        or e.freezer_return is not None for _, e in group)
@@ -245,6 +289,23 @@ def recover_unbilled_take(
             continue
         drops = [(i, e) for i, e in group if e.delta_weight <= -small]
         if not drops or len(drops) > 4:
+            continue
+        # 시작 시각만 앞설 뿐 무게 변화가 반납 뒤까지 걸치면 취출 선후가 불명확하다.
+        # 뒤의 독립 구간은 계속 검사하되 이 구간의 취출을 새로 확정하지 않는다.
+        end_ts = max(t for _, e in group for t in (
+            e.ts, *e.change_timestamps, *(s.end_ts for s in e.segments)))
+        if any(group[0][1].ts <= e.ts <= end_ts and is_return_boundary(
+                e, profiles.get(e.zone, default)) for e in out):
+            continue
+        # 합산은 취출 이력을 마지막 이벤트 시점으로 옮긴다. 중간 타 층 반납을
+        # 가로지르면 앞선 취출을 반납 매처에서 보지 못하므로 원래 시간순서를 보존한다.
+        if len(group) > 1 and any(
+            e.zone != zone and (
+                e.delta_weight >= small or e.freezer_return is not None
+                or (e.freezer_movement and any(c.vote_count >= 3
+                    for c in e.freezer_movement.return_candidates)))
+            for e in out[group[0][0] + 1:group[-1][0]]
+        ):
             continue
         if len(drops) > 1 and any(
             not windows_mutually_overlap(a, b, cfg)
@@ -258,16 +319,21 @@ def recover_unbilled_take(
         candidates = {}
         supported = set()
         mandatory = set()
+        usable = True
         for _, e in drops:
             m = e.freezer_movement
-            if m is None or not m.stabilized or any(c.vote_count >= 3 for c in m.return_candidates):
-                continue
-            if (not m.channel_deltas or not all(math.isfinite(d) for d in m.channel_deltas)
-                    or abs(sum(m.channel_deltas) - e.delta_weight) > profile.count_gate):
-                continue
             stable = stable_movement_delta(m)
-            if stable is not None and abs(stable - e.delta_weight) > profile.count_gate:
-                continue
+            if (m is None or not m.stabilized
+                    or any(c.vote_count >= 3 for c in m.return_candidates)
+                    or not m.channel_deltas or not all(math.isfinite(d) for d in m.channel_deltas)
+                    or any(d >= small for d in (*m.channel_deltas, *m.stable_channel_deltas))
+                    or abs(sum(m.channel_deltas) - e.delta_weight) > profile.count_gate
+                    or (m.stable_channel_deltas and stable is None)
+                    or (stable is not None and abs(stable - e.delta_weight) > profile.count_gate)):
+                # 후보만 건너뛰고 무게를 합산하면 반납·불일치분이 다른 상품의 수량이 된다.
+                # 이 묶음은 기존 혼합/반납 처리에 남기고 취출 복원을 적용하지 않는다.
+                usable = False
+                break
             for c in e.vision_candidates:
                 if (c.class_id in by_class and c.vote_count >= 2
                         and math.isfinite(c.confidence) and c.confidence > 0
@@ -283,6 +349,8 @@ def recover_unbilled_take(
                 if (sum(d <= -small for d in m.channel_deltas) >= 2
                         and pair.observations >= 2 and pair.first_class != pair.second_class):
                     mandatory.update((pair.first_class, pair.second_class))
+        if not usable:
+            continue
         pool = {cid: by_class[cid] for cid in supported & candidates.keys()}
         # 같은 영상에서 이미 청구한 후보로 다른 층의 미설명 감소를 채우지 않는다.
         for cid in tuple(pool):
@@ -318,7 +386,8 @@ def recover_unbilled_take(
                 continue
             expected = sum(pool[cid].unit_weight * count
                            for cid, count in zip(ids, counts, strict=True))
-            if abs(target - expected) <= 2 * (profile.count_gate + count_unit_slack * (n - 1)):
+            if abs(target - expected) <= near_factor * (
+                    profile.count_gate + count_unit_slack * (n - 1)):
                 solutions.append({cid: count for cid, count in zip(ids, counts, strict=True)
                                   if count})
         if len(solutions) != 1:

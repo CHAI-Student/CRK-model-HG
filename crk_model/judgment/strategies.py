@@ -290,6 +290,11 @@ class FreezerVisionFirstStrategy:
         self._mixed_kind_demotion = mixed_kind_demotion
         self._partial_min_conf = partial_min_confidence
 
+    @property
+    def near_factor(self) -> float:
+        """판정과 CLOSE 복구·반납이 공유하는 근접 수량 게이트 배수."""
+        return self._near_factor
+
     def _mixed_kind_suspect(
         self,
         ctx: JudgmentContext,

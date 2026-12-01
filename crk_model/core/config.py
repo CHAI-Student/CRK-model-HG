@@ -374,7 +374,8 @@ class Settings:
     # 무게 미검증 count=1 partial 청구의 conf 하한 (원본
     # multi_kind_min_confidence=0.18 동형). 실기 ses-3-1784788285: 5표/청구
     # conf 0.157 identity partial이 잔차 65g 오상품을 과금 — 저증거 청구 차단.
-    # 0 = 비활성 (구 동작).
+    # 0 = 비활성 (구 동작). 이동 관측+유일 수량 해로 검증하는 CLOSE의
+    # freezer_episode_take 복구에는 이 합성 점수 하한을 적용하지 않는다.
     judgment_partial_min_confidence: float = 0.18
     # relaxed_partial 무게 반증 거부권 (이슈 #22 ses-4 z3): 무게 무검증
     # count=1 폴백이 교차존 오염 득표 1위를 그대로 청구하던 구멍 — Δ-80g

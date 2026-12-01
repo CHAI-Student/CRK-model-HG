@@ -62,6 +62,10 @@ def test_simultaneous_sessions(index, expected, monkeypatch):
     assert counts(result) == expected, result.notes
     assert [event_to_dict(e) for e in events] == original
     assert [event_from_dict(e) for e in original] == events
+    if index == 0:
+        soup = next(z for z in result.zones if any(p.product.class_id == 9 for p in z.products))
+        assert soup.confidence == .1507  # bbox confidence가 아닌 카메라 결합·감쇠 후 점수
+        assert soup.status == "partial"  # .18 하한을 추가해 복구를 다시 없애지 않는다.
     if index == 5:
         assert any("freezer_initial_load_folded" in n for n in result.notes)
         assert not any("freezer_return_unresolved" in n or "freezer_unbilled_weight_drop" in n

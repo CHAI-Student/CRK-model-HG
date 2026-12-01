@@ -33,7 +33,7 @@ def _end_ts(event: TriggerEvent) -> float:
 def resolve_mixed_movements(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
     products: Sequence[ActiveProduct], default_profile: SensorProfile, notes: list[str],
-    *, count_unit_slack: float = 5.0,
+    *, count_unit_slack: float = 5.0, router: JudgmentRouter | None = None,
 ) -> list[TriggerEvent]:
     """병합 트리거는 반납이 끝난 시점에 검증해, 그 사이 다른 층 취출도 연결한다."""
     if not any(event.freezer_movement for event in events):
@@ -41,7 +41,7 @@ def resolve_mixed_movements(
     floor = product_size_floor(p.unit_weight for p in products)
     lots: list[TakeLot] = []
     out: list[TriggerEvent] = []
-    router = JudgmentRouter()
+    router = router or JudgmentRouter(count_unit_slack=count_unit_slack)
     for event in sorted(events, key=_end_ts):
         profile = profiles.get(event.zone, default_profile)
         if profile.weight_is_discriminative:
@@ -70,7 +70,8 @@ def resolve_mixed_movements(
                 continue
         if event.delta_weight < 0 and (
                 event.judgment.status is JudgmentStatus.COMPLETE
-                or _floor_weight_verified(event, profile, count_unit_slack)):
+                or _floor_weight_verified(event, profile, count_unit_slack,
+                                          router.freezer_near_factor)):
             # ② 혼합 해석의 취출 이력도 상품 채널 실측으로 기록한다 (정산과 같은 기준).
             # 층 무게로 확인된 PARTIAL도 넣는다 — 작은 채널을 빼고 판정해 PARTIAL이 됐어도
             # 층 순변화가 청구 상품과 맞으면 실제 취출이다 (2026-11-26 ses-1-1795681459
@@ -98,6 +99,7 @@ def resolve_mixed_movements(
 
 def _floor_weight_verified(
     event: TriggerEvent, profile: SensorProfile, count_unit_slack: float,
+    near_factor: float = 2.0,
 ) -> bool:
     """PARTIAL 취출의 청구 상품 합이 층 순변화를 근접 밴드(2·gate_n) 안에서 설명하는가.
 
@@ -112,7 +114,7 @@ def _floor_weight_verified(
     count = sum(pc.count for pc in products)
     billed = sum(pc.product.unit_weight * pc.count for pc in products)
     gate_n = profile.count_gate + count_unit_slack * max(0, count - 1)
-    return billed > 0 and abs(-event.delta_weight - billed) <= 2.0 * gate_n
+    return billed > 0 and abs(-event.delta_weight - billed) <= near_factor * gate_n
 
 
 def _split_mixed(

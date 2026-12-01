@@ -229,3 +229,107 @@ def test_tray_loading_never_consumes_a_plausible_return(condition):
         assert out[1].freezer_return is None
         assert out[2].delta_weight == -540
         assert out[2].judgment.products == (ProductCount(D, 1),)
+
+
+@pytest.mark.parametrize("condition", [
+    "valid", "return_direction", "stable_conflict", "channel_conflict", "mixed_channels",
+    "mixed_stable_channels", "nonfinite_stable", "incomplete_stable",
+])
+def test_recovery_never_uses_weight_from_an_ineligible_drop(condition):
+    # 앞선 -80g 후보만 유효해도 뒤의 -880g을 끌어와 A 2개로 만들면 안 된다.
+    def drop(ts, delta):
+        return TriggerEvent(
+            "s", 1, ts, delta, (WeightSegment(ts, ts + .1, delta),),
+            JudgmentResult(JudgmentStatus.NO_DETECTION), vision_candidates=(CA,),
+            freezer_movement=FreezerMovementEvidence(
+                (CA,), (), True, (delta,), (), (delta,), (WA,)))
+
+    first, last = drop(1, -80), drop(3, -880)
+    m = last.freezer_movement
+    if condition == "return_direction":
+        m = replace(m, return_candidates=(CB,))
+    elif condition == "stable_conflict":
+        m = replace(m, stable_channel_deltas=(-780,))
+    elif condition == "channel_conflict":
+        m = replace(m, channel_deltas=(-980,))
+    elif condition == "mixed_channels":
+        m = replace(m, channel_deltas=(-980, 100), stable_channel_deltas=(-980, 100))
+    elif condition == "mixed_stable_channels":
+        m = replace(m, channel_deltas=(-440, -440), stable_channel_deltas=(-980, 100))
+    elif condition == "nonfinite_stable":
+        m = replace(m, stable_channel_deltas=(float("nan"),))
+    elif condition == "incomplete_stable":
+        m = replace(m, stable_channel_deltas=(-440, -440))
+    events = [first, replace(last, freezer_movement=m)]
+    original = [event_to_dict(e) for e in events]
+    out, zones = recover_unbilled_take(events, {}, FREEZER, (A, B), [], CFG)
+    assert [event_to_dict(e) for e in events] == original
+    if condition == "valid":
+        assert zones == {1}
+        assert out[-1].judgment.products == (ProductCount(A, 2),)
+        assert sum(e.delta_weight for e in out) == -960
+    else:
+        assert zones == set()
+        assert out == events
+
+
+@pytest.mark.parametrize("index", [1, 2])
+@pytest.mark.parametrize("channel", [-1500, float("nan"), float("inf")])
+def test_tray_load_requires_channel_and_event_weight_to_agree(index, channel):
+    events = tray_load_episode()
+    event = events[index]
+    events[index] = replace(event, freezer_movement=replace(
+        event.freezer_movement, channel_deltas=(channel,)))
+    out, zones = fold_unmatched_tray_load(events, {}, FREEZER, (A, C, D), [], CFG)
+    assert zones == set()
+    assert out == events
+
+
+@pytest.mark.parametrize("stable", [(float("nan"),), (float("inf"),), (-240, -240)])
+def test_recovery_distinguishes_missing_and_invalid_stable_values(stable):
+    event = TriggerEvent(
+        "s", 1, 1, -480, (WeightSegment(1, 2, -480),),
+        JudgmentResult(JudgmentStatus.NO_DETECTION), vision_candidates=(CA,),
+        freezer_movement=FreezerMovementEvidence((CA,), (), True, (-480,), (), stable, (WA,)))
+    out, zones = recover_unbilled_take([event], {}, FREEZER, (A,), [], CFG)
+    assert zones == set()
+    assert out == [event]
+
+
+@pytest.mark.parametrize("condition", [
+    "return", "unknown_increase", "mixed_return", "later_return",
+])
+def test_recovery_never_moves_a_take_past_another_floor_return(condition):
+    first = TriggerEvent(
+        "s", 1, 1, -480, (WeightSegment(1, 1.1, -480),),
+        JudgmentResult(JudgmentStatus.NO_DETECTION), vision_candidates=(CA,),
+        freezer_movement=FreezerMovementEvidence((CA,), (), True, (-480,), (), (-480,), (WA,)))
+    last = replace(first, ts=3, segments=(WeightSegment(3, 3.1, -480),))
+    returned = TriggerEvent(
+        "s", 2, 2, 480, (WeightSegment(2, 2.1, 480),),
+        JudgmentResult(JudgmentStatus.NO_DETECTION), vision_candidates=(CA,),
+        freezer_movement=FreezerMovementEvidence((), (CA,), True, (480,), (), (480,)),
+        freezer_return=FreezerReturnEvidence((CA,), True, "return_direction"))
+    if condition == "unknown_increase":
+        returned = replace(returned, freezer_return=None, freezer_movement=None)
+    elif condition == "mixed_return":
+        returned = replace(returned, delta_weight=-100, freezer_return=None,
+                           segments=(WeightSegment(2, 2.05, -580),
+                                     WeightSegment(2.05, 2.1, 480)),
+                           freezer_movement=replace(returned.freezer_movement,
+                                                    channel_deltas=(-100,),
+                                                    stable_channel_deltas=(-100,)))
+    elif condition == "later_return":
+        returned = replace(returned, ts=4, segments=(WeightSegment(4, 4.1, 480),))
+    events = sorted([first, returned, last], key=lambda e: e.ts)
+    out, zones = recover_unbilled_take(events, {}, FREEZER, (A, B), [], CFG)
+    if condition == "later_return":
+        assert zones == {1}
+        assert next(e for e in out if e.ts == 3).judgment.products == (ProductCount(A, 2),)
+    else:
+        assert zones == {1}
+        # 중간 반납을 가로질러 A 2개를 마지막 시각으로 옮기지 않는다.
+        # 앞뒤 취출을 각 시점에 1개씩 복구하여 시간순 반납이 가능해야 한다.
+        assert next(e for e in out if e.ts == 1).judgment.products == (ProductCount(A, 1),)
+        assert next(e for e in out if e.ts == 3).judgment.products == (ProductCount(A, 1),)
+        assert next(e for e in out if e.zone == 2) == returned
