@@ -28,13 +28,13 @@ def _return_direction(event: TriggerEvent) -> bool:
 
 
 def _channels(
-    event: TriggerEvent, profile: SensorProfile,
+    event: TriggerEvent, profile: SensorProfile, *, allow_return_direction: bool = False,
 ) -> dict[int, ChannelWeightEvidence]:
     m = event.freezer_movement
     limit = profile.final_stability_span_grams
     if (event.status != "ok" or not math.isfinite(event.delta_weight)
             or m is None or not m.stabilized or not m.channel_weights or limit is None
-            or _return_direction(event)):
+            or (not allow_return_direction and _return_direction(event))):
         return {}
     channels = {c.channel: c for c in m.channel_weights}
     if len(channels) != len(m.channel_weights):

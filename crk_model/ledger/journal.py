@@ -22,8 +22,10 @@ from pathlib import Path
 
 from crk_model.core.types import (
     ActiveProduct,
+    ChannelWeightEvent,
     JudgmentResult,
     JudgmentStatus,
+    LoadcellSample,
     ProductCount,
     TakePair,
     TakeWindow,
@@ -34,8 +36,37 @@ from crk_model.ledger.events import (
     ChannelWeightEvidence,
     FreezerMovementEvidence,
     FreezerReturnEvidence,
+    LoadcellEvidence,
     TriggerEvent,
 )
+
+
+def loadcell_to_dict(evidence: LoadcellEvidence | None) -> dict | None:
+    if evidence is None:
+        return None
+    return {
+        "observed_delta_weight": evidence.observed_delta_weight,
+        "events": [asdict(e) for e in evidence.events],
+        "pending_returns": [asdict(e) for e in evidence.pending_returns],
+        "samples": [{"ts": s.ts, "values": list(s.values)} for s in evidence.samples],
+        "stabilization_wait_s": evidence.stabilization_wait_s,
+    }
+
+
+def loadcell_from_dict(d: dict | None) -> LoadcellEvidence | None:
+    if d is None:
+        return None
+
+    def channels(rows):
+        return tuple(ChannelWeightEvent(
+            e["channel"], e["delta_grams"], tuple(WeightSegment(**s) for s in e["segments"]),
+        ) for e in rows)
+
+    return LoadcellEvidence(
+        d["observed_delta_weight"], channels(d["events"]), channels(d["pending_returns"]),
+        tuple(LoadcellSample(s["ts"], tuple(s["values"])) for s in d["samples"]),
+        d.get("stabilization_wait_s", 1.0),
+    )
 
 
 def _judgment_from_dict(j: dict) -> JudgmentResult:
@@ -93,6 +124,7 @@ def event_to_dict(e: TriggerEvent) -> dict:
             if e.freezer_return is not None else None
         ),
         "freezer_movement": movement_to_dict(e.freezer_movement) if e.freezer_movement else None,
+        "loadcell_evidence": loadcell_to_dict(e.loadcell_evidence),
     }
 
 
@@ -133,6 +165,7 @@ def event_from_dict(d: dict) -> TriggerEvent:
                       for c in d["freezer_movement"].get("channel_weights", ())),
             ) if d.get("freezer_movement") is not None else None
         ),
+        loadcell_evidence=loadcell_from_dict(d.get("loadcell_evidence")),
     )
 
 

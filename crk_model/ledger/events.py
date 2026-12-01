@@ -5,12 +5,29 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from crk_model.core.types import (
+    ChannelWeightEvent,
     JudgmentResult,
+    LoadcellSample,
     TakePair,
     TakeWindow,
     VisionCandidate,
     WeightSegment,
 )
+
+
+@dataclass(frozen=True)
+class LoadcellEvidence:
+    """확인된 채널과 대기 채널, 원시 관측. 겹친 트리거의 동일 변화를 검증한다.
+
+    observed_delta_weight에는 대기량도 포함된다. 정산에는 TriggerEvent.delta_weight의
+    확인된 변화만 사용한다. 원시 샘플은 채널/시각/값의 일치를 확인하는 근거다.
+    """
+
+    observed_delta_weight: float
+    events: tuple[ChannelWeightEvent, ...]
+    pending_returns: tuple[ChannelWeightEvent, ...]
+    samples: tuple[LoadcellSample, ...]
+    stabilization_wait_s: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -88,6 +105,7 @@ class TriggerEvent:
     # None은 구 기록/냉장. 신규 냉동 반납은 영상 증거가 없어도 빈 후보를 명시한다.
     freezer_return: FreezerReturnEvidence | None = None
     freezer_movement: FreezerMovementEvidence | None = None
+    loadcell_evidence: LoadcellEvidence | None = None
 
 
 @dataclass

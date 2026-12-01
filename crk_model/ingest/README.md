@@ -52,10 +52,14 @@
 스며들어 두 관심사가 영구히 엉킨다. 경계를 여기 그어서 `judgment/`는 "부호 있는 delta와
 구간 목록"이라는 깨끗한 입력만 본다.
 
-**순서 고정 (QA Q3 ①)**: 반품(`delta > 0`)은 **stabilization이 끝난 뒤에만** 구간화한다.
-마지막 안정 구간의 지속이 `stabilization_wait_s`(1.0s) 미만이면 `segments=()`,
-`stabilized=False`, `reason="needs_return_stabilization"`으로 반환한다. delta 값 자체는
-실어 보낸다 — 판정은 delta를 쓰고, 구간화만 보류하는 것이 구 계약이다.
+**순서 고정 (QA Q3 ①, 12-01 보완)**: 반품 양수 채널은 **stabilization이 끝난 뒤에만**
+정산 변화량에 포함한다. 마지막 구간이 `stabilization_wait_s`(기본 1.0s) 미만이면
+해당 채널을 `pending_returns`에 따로 보존한다. `stabilized=False`,
+`reason="needs_return_stabilization"`은 유지하지만, 다른 채널에서 확인된
+`events`·`segments`·`delta_weight`는 지우지 않는다. `observed_delta_weight`에는
+대기량까지 포함한 원래 관측 합계를 남긴다. 반납 대기 채널만 있으면 정산 delta는 0이다.
+기존의 "대기량을 delta에 합산하고 모든 구간을 비우기"는 ses-6에서 안정된 −200g 취출을
+가려 비전까지 스킵했으므로 폐기했다. BOCPD와 plateau가 같은 계약을 사용한다.
 
 **드리프트 대응 (QA Q3 ②)**: delta와 segment는 절대값이 아니라 **안정 plateau의 평균
 차이**로만 계산한다. 그래서 냉동 컴프레서 사이클의 느린 영점 드리프트는 plateau 평균에
@@ -78,7 +82,7 @@
 |---|---|---|
 | plateau ≥ 2, 안정 완료, `\|delta\| ≥ min_weight_change` | `settled` + 게이트 통과 | delta·segments·event 기여 |
 | plateau ≥ 2, 안정 완료, 게이트 미달 | `settled`, 게이트 탈락 | delta에 합산만(파이프라인의 `below_min_weight_change` 스킵이 판단) |
-| 반품 안정화 미완 | `pending` | **존 전체 보류** — delta는 실어 보내고 segments는 비움 |
+| 반품 안정화 미완 | `pending_returns` | 해당 양수 채널만 대기. 다른 채널의 확인된 delta·segments·events 유지 |
 | 전 구간 평탄(plateau 1개, std ≤ 임계) | 무이벤트 트레이 | baseline에만 기여 — 존 확정을 막지 않는다 |
 | 움직였으나 안정 실패(램프 등) | 확정 불가 | **존 delta 확정 불가** (fail-closed) |
 
@@ -88,7 +92,8 @@
 flowchart LR
     A["analyze(samples)"] --> B{"reason"}
     B -- "insufficient_samples<br/>insufficient_stable_regions" --> V["vision_only 강제<br/>+ trace에 loadcell_* 기록"]
-    B -- "needs_return_stabilization" --> R["구간화 보류<br/>return_stabilization_pending"]
+    B -- "needs_return_stabilization" --> R["대기 채널 별도 보존<br/>확인된 채널은 유지"]
+    R --> D
     B -- "(없음) stabilized=True" --> D{"abs(delta) < min_weight_change?"}
     D -- yes --> S["low_weight_skip — YOLO 0회"]
     D -- no --> J["비전 실행 → 판정 라우터"]
@@ -225,7 +230,7 @@ env가 없는 상수(코드 고정): `stabilization_wait_s=1.0`, BOCPD `hazard=0
 
 - **`reason` 문자열은 공개 계약이다.** `service/pipeline.py`가 `insufficient_samples` /
   `insufficient_stable_regions`를 vision-only 강제 집합으로, `needs_return_stabilization`을
-  구간화 보류로 분기한다. 새 사유를 추가하면 그 집합을 반드시 함께 갱신해야 한다 —
+  대기 채널 기록으로 분기한다. 새 사유를 추가하면 그 집합을 반드시 함께 갱신해야 한다 —
   누락되면 새 사유는 "정상 판독"으로 취급된다.
 - **`_stable_plateaus`의 "끝 인덱스만 마킹"을 되돌리지 말 것.** 창 전체 마킹은 계단 경계에서
   인접 plateau를 병합해 세그먼트를 소실시킨다.

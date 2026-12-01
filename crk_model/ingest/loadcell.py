@@ -1,8 +1,8 @@
 """로드셀 분석 — D4: 구간화는 판단 엔진이 아니라 ingest 소속.
 
 순서 고정 (QA Q3 ①): 반품(+delta)은 stabilization(마지막 안정 구간이
-stabilization_wait 이상 지속) 완료 후에만 구간화한다. 미완이면 segments를
-비워 반환하고 stabilized=False로 재수집을 요구한다.
+stabilization_wait 이상 지속) 완료 후에만 정산 변화량에 포함한다. 미완인
+채널은 pending_returns에 보존하고, 다른 채널의 확인된 변화는 유지한다.
 
 드리프트 대응 (QA Q3 ②): delta·segment는 절대값이 아니라 안정 plateau 간
 평균 차이로만 계산 → 냉동 사이클의 느린 영점 드리프트는 plateau 평균에
@@ -16,17 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from crk_model.core.profiles import SensorProfile
-from crk_model.core.types import WeightSegment
-
-
-@dataclass(frozen=True)
-class LoadcellSample:
-    ts: float
-    values: tuple[float, ...]  # 물리 채널 (존당 2채널) — 합산
-
-    @property
-    def total(self) -> float:
-        return sum(self.values)
+from crk_model.core.types import ChannelWeightEvent, LoadcellSample, WeightSegment
 
 
 @dataclass(frozen=True)
@@ -34,18 +24,6 @@ class _Plateau:
     start: int
     end: int
     mean: float
-
-
-@dataclass(frozen=True)
-class ChannelWeightEvent:
-    """트레이(물리 채널) 단위 무게 이벤트 — 2단계: 각 이벤트는 독립 판정 대상.
-
-    delta_grams는 해당 채널의 측정 변화다. 접촉·하중 분산 등이 있으면 상품
-    하나의 등록무게와 다를 수 있으므로 채널 수를 상품 수로 단정하지 않는다."""
-
-    channel: int
-    delta_grams: float
-    segments: tuple[WeightSegment, ...]
 
 
 @dataclass(frozen=True)
@@ -73,6 +51,25 @@ class LoadcellAnalysis:
     # 음수 순변화 안에 마지막 증가가 있어도 기존 delta/stabilized는 그대로 둔다.
     # 혼합 반납을 추가로 연결할 때만 기존 stabilization_wait 충족 여부를 사용한다.
     trailing_return_stabilized: bool = True
+    # 아직 안정되지 않은 양수 채널은 delta/events에 포함하지 않는다.
+    # 다음 트리거가 같은 증가를 확인해도 앞뒤에서 두 번 합산되지 않는다.
+    pending_returns: tuple[ChannelWeightEvent, ...] = ()
+    observed_delta_weight: float | None = None
+
+
+def pending_return_analysis(
+    events: Sequence[ChannelWeightEvent], pending: Sequence[ChannelWeightEvent],
+    baseline: float, terminals: tuple[ChannelTerminalLevel, ...] = (),
+) -> LoadcellAnalysis:
+    """확인된 채널과 반납 대기 채널을 분리한다. 대기량을 청구/차감하지 않는다."""
+    delta = sum(e.delta_grams for e in events)
+    return LoadcellAnalysis(
+        delta, tuple(sorted((s for e in events for s in e.segments), key=lambda s: s.start_ts)),
+        False, baseline, "needs_return_stabilization", events=tuple(events),
+        terminal_levels=terminals, trailing_return_stabilized=False,
+        pending_returns=tuple(pending),
+        observed_delta_weight=delta + sum(e.delta_grams for e in pending),
+    )
 
 
 def terminal_levels(
@@ -120,6 +117,10 @@ class LoadcellAnalyzer:
         self._std_threshold = stability_threshold_grams
         self._stab_wait = stabilization_wait_s
 
+    @property
+    def stabilization_wait_s(self) -> float:
+        return self._stab_wait
+
     def analyze(self, samples: Sequence[LoadcellSample]) -> LoadcellAnalysis:
         """존 분석 진입점 — 다채널 샘플은 채널(트레이)별로 분석해 결합한다.
 
@@ -139,7 +140,7 @@ class LoadcellAnalyzer:
 
         # 1패스: 채널별 분석 + 분류
         settled: list[tuple[int, LoadcellAnalysis]] = []  # plateau >=2, 안정 완료
-        pending: list[LoadcellAnalysis] = []      # 반품 stabilization 대기
+        pending: list[tuple[int, LoadcellAnalysis]] = []  # 반품 stabilization 대기
         flat_baseline = 0.0                       # 무이벤트(평탄) 트레이 baseline
         for ch in range(n_ch):
             series = [LoadcellSample(s.ts, (s.values[ch],)) for s in samples]
@@ -150,7 +151,7 @@ class LoadcellAnalyzer:
                 settled.append((ch, a))
                 continue
             if a.reason == "needs_return_stabilization":
-                pending.append(a)
+                pending.append((ch, a))
                 continue
             totals = [s.total for s in series]
             mean = sum(totals) / len(totals)
@@ -164,19 +165,19 @@ class LoadcellAnalyzer:
             return LoadcellAnalysis(0.0, (), False, 0.0, a.reason)
 
         baseline = flat_baseline + sum(a.baseline for _, a in settled) + sum(
-            a.baseline for a in pending
+            a.baseline for _, a in pending
         )
 
-        # 반품 대기 채널이 있으면 존 전체가 대기: 구 계약대로 delta는 실어
-        # 보내되(판정은 delta를 쓴다) 구간화는 보류(segments=()).
+        # 대기 중인 양수 채널 때문에 안정된 다른 채널까지 지우지 않는다.
         if pending:
-            delta = sum(a.delta_weight for a in pending) + sum(
-                a.delta_weight
-                for _, a in settled
+            events = tuple(
+                ChannelWeightEvent(ch, a.delta_weight, a.segments)
+                for ch, a in settled
                 if abs(a.delta_weight) >= self._profile.min_weight_change_grams
             )
-            return LoadcellAnalysis(
-                delta, (), False, baseline, "needs_return_stabilization"
+            return pending_return_analysis(
+                events, tuple(ChannelWeightEvent(ch, a.observed_delta_weight, ())
+                              for ch, a in pending), baseline, terminal_levels(samples),
             )
 
         gated = [
@@ -225,7 +226,9 @@ class LoadcellAnalyzer:
             last = plateaus[-1]
             duration = samples[last.end].ts - samples[last.start].ts
             if duration < self._stab_wait:
-                return LoadcellAnalysis(delta, (), False, baseline, "needs_return_stabilization")
+                return pending_return_analysis(
+                    (), (ChannelWeightEvent(0, delta, ()),), baseline, terminal_levels(samples),
+                )
 
         segments: list[WeightSegment] = []
         for prev, cur in zip(plateaus, plateaus[1:], strict=False):

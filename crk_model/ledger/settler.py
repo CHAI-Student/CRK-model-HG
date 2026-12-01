@@ -73,6 +73,7 @@ from crk_model.ledger.freezer_returns import (
     match_session_weight_return,
     record_take_measured,
 )
+from crk_model.ledger.freezer_round_trip import fold_same_floor_round_trips
 from crk_model.ledger.freezer_take_windows import resolve_take_windows
 from crk_model.ledger.freezer_vision_identity import (
     channel_supported_partial,
@@ -87,6 +88,7 @@ from crk_model.ledger.ghost_ledger import (
     detect_ghosts,
     weight_backed_zones,
 )
+from crk_model.ledger.pending_weights import reconcile_pending_weights
 
 
 class _Basket:
@@ -603,6 +605,16 @@ class CloseSettler:
             return result
 
         products = tuple(self._products_provider()) if self._products_provider else ()
+        ok_ids = {id(e) for e in ok}
+        measured_other = [e for e in events if id(e) not in ok_ids]
+        ok, pending_review = reconcile_pending_weights(
+            ok, profiles, self.default_profile, products, notes, router=self.router,
+        )
+        # 대기량 제외/관측 중복 보정까지 반영한 측정 합계. 후속 상품 보정과 분리한다.
+        measured = [*measured_other, *ok]
+        ok, round_trip_zones = preserve(fold_same_floor_round_trips(
+            ok, profiles, self.default_profile, notes, self.cross_zone,
+        ))
         ok, channel_load_zones = preserve(fold_channel_load(
             ok, profiles, self.default_profile, products, notes, router=self.router,
             cfg=self.cross_zone,
@@ -727,6 +739,8 @@ class CloseSettler:
             preserved_through[zone] = max(preserved_through.get(zone, float("-inf")), return_end)
         protected |= carried_out_zones
         return_review |= folded_review
+        return_review |= round_trip_zones
+        return_review |= pending_review
         masked = masked_movement_zones(ok, profiles, self.default_profile, floor, notes)
         self._pass_net_delta(
             baskets, ok, profiles, unmatched, notes, self.default_profile,
@@ -743,7 +757,7 @@ class CloseSettler:
                              | vision_identity_zones | ordered_identity_zones
                              | unassigned_tray_zones | take_combo_zones | take_window_zones
                              | initial_load_zones | tray_load_zones | episode_zones
-                             | channel_load_zones),
+                             | channel_load_zones | round_trip_zones),
             protected_through=preserved_through,
         )
 
@@ -759,7 +773,7 @@ class CloseSettler:
             # trigger_count는 "그 zone에 도달한 전체 이벤트 수"를 나타내는 것이
             # 원본(다이어그램/원본 로그 예시)의 의미에 더 가깝다고 판단.
             zone_events = [e for e in events if e.zone == zone]
-            weight_delta = sum(e.delta_weight for e in zone_events)
+            weight_delta = sum(e.delta_weight for e in measured if e.zone == zone)
             trigger_count = len(zone_events)
             # 결제 confidence는 최종 정산 입력(ok)에 남은 실제 상품 판정만
             # 대상으로 zone별 산술평균을 낸다. NO_DETECTION/반품 이벤트의 0.0이

@@ -89,6 +89,25 @@ class WeightSegment:
 
 
 @dataclass(frozen=True)
+class LoadcellSample:
+    ts: float
+    values: tuple[float, ...]  # 물리 채널 (존당 2채널) — 합산
+
+    @property
+    def total(self) -> float:
+        return sum(self.values)
+
+
+@dataclass(frozen=True)
+class ChannelWeightEvent:
+    """확인된 물리 채널 변화. 접촉·하중 분산 때문에 상품 개수와 같지는 않다."""
+
+    channel: int
+    delta_grams: float
+    segments: tuple[WeightSegment, ...]
+
+
+@dataclass(frozen=True)
 class ProductCount:
     product: ActiveProduct
     count: int
@@ -119,7 +138,7 @@ class JudgmentResult:
 class ZoneBasket:
     zone: int
     products: tuple[ProductCount, ...]
-    weight_delta: float = 0.0  # OPS 로그: 해당 zone 이벤트 delta_weight 합
+    weight_delta: float = 0.0  # OPS 로그: 확인된 변화 합(반납 대기량 제외·겹친 관측 1회)
     trigger_count: int = 0  # OPS 로그: 해당 zone에 도달한 트리거(이벤트) 수
     notes: tuple[str, ...] = ()  # OPS 로그: 해당 zone에 귀속되는 정산 사유(I8)
     confidence: float = 0.0  # 해당 zone에서 상품 결론이 난 판정 confidence 평균

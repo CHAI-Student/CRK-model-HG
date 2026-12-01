@@ -135,7 +135,7 @@ CLOSE 재폴링이 재계산돼 다른 결과를 낼 수 있어, 현재+최근 �
 | 스냅샷이 `empty` (빈 allowlist) | 추론 차단, YOLO 0회 (I2 fail-closed) | `empty_allowlist_fail_closed` |
 | 스냅샷이 `last_valid` 폴백 | 계속 진행하되 사실을 기록 | `snapshot_source=last_valid` |
 | 로드셀 신뢰 불가 (`insufficient_samples` / `insufficient_stable_regions`) | `vision_only=True` 강제 | `loadcell_<사유>` |
-| 재수집 대기 (`needs_return_stabilization`) | 구간화 보류 사실만 기록 (재수집은 장치측 훅) | `return_stabilization_pending` |
+| 반납 안정화 대기 (`needs_return_stabilization`) | 대기량은 제외하고 확인된 채널로 판정. 관측 합계·대기 채널·원시 샘플을 `loadcell_evidence`에 보존 | `return_stabilization_pending`, `settled_channels_preserved` |
 | `abs(delta) < profile.min_weight_change_grams` (vision_only 아닐 때) | 냉장·냉동 모두 vision 전체 생략, YOLO 0회 | `low_weight_skip` |
 | 매핑된 class_id가 0개 | allowlist가 hand만 남음 | `no_mapped_class_ids` |
 | 채택된 비전 1위가 과금 목록에 없음 | 관측만 (판정 무변경) | `vision_top_not_billed:class<N>` |

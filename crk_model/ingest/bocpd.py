@@ -31,6 +31,7 @@ from crk_model.ingest.loadcell import (
     ChannelWeightEvent,
     LoadcellAnalysis,
     LoadcellSample,
+    pending_return_analysis,
     terminal_levels,
 )
 
@@ -192,6 +193,10 @@ class BocpdLoadcellAnalyzer:
         self._inner = BocpdAnalyzer(sigma=sigma, hazard=hazard)
         self._stab_wait = stabilization_wait_s
 
+    @property
+    def stabilization_wait_s(self) -> float:
+        return self._stab_wait
+
     def analyze(self, samples: Sequence[LoadcellSample]) -> LoadcellAnalysis:
         if len(samples) < 2:
             return LoadcellAnalysis(0.0, (), False, 0.0, "insufficient_samples")
@@ -230,8 +235,7 @@ class BocpdLoadcellAnalyzer:
                     terminal_levels=terminals,
                 )
         events: list[ChannelWeightEvent] = []
-        pending_delta = 0.0
-        pending = False
+        pending: list[ChannelWeightEvent] = []
         moved = False
         trailing_return_stabilized = True
         for c in res.channels:
@@ -254,19 +258,13 @@ class BocpdLoadcellAnalyzer:
             if delta > 0 and unsettled:
                 # 반품 안정화 대기 (QA Q3 ①): 마지막 레벨이 충분히 지속돼야
                 # 구간화 — plateau 경로와 동일 계약.
-                pending = True
-                pending_delta += delta
+                pending.append(ChannelWeightEvent(c.channel, delta, ()))
                 continue
             events.append(
                 ChannelWeightEvent(c.channel, delta, tuple(_step_segments(samples, c, step)))
             )
         if pending:
-            delta = pending_delta + sum(e.delta_grams for e in events)
-            return LoadcellAnalysis(
-                delta, (), False, baseline, "needs_return_stabilization",
-                terminal_levels=terminals,
-                trailing_return_stabilized=trailing_return_stabilized,
-            )
+            return pending_return_analysis(events, pending, baseline, terminals)
         if events:
             segments = sorted(
                 (s for e in events for s in e.segments), key=lambda s: s.start_ts

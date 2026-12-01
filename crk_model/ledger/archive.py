@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 
 from crk_model.core.types import FinalizedSettlement, ProductCount, VisionCandidate, ZoneBasket
 from crk_model.ledger.events import TriggerEvent
-from crk_model.ledger.journal import movement_to_dict
+from crk_model.ledger.journal import loadcell_to_dict, movement_to_dict
 
 if TYPE_CHECKING:
     # 지연 임포트 (순환 회피): crk_model.service.__init__ -> model_service ->
@@ -209,6 +209,7 @@ def _event_to_dict(
         "freezer_movement": (
             movement_to_dict(event.freezer_movement) if event.freezer_movement else None
         ),
+        "loadcell_evidence": loadcell_to_dict(event.loadcell_evidence),
         "trace": _trace_to_dict(trace),
         "processing_time_ms": processing_time_ms,
     }

@@ -40,6 +40,7 @@ from crk_model.ledger.events import (
     ChannelWeightEvidence,
     FreezerMovementEvidence,
     FreezerReturnEvidence,
+    LoadcellEvidence,
     TriggerEvent,
 )
 from crk_model.ledger.freezer_close_checks import has_masked_movement
@@ -128,6 +129,7 @@ class TriggerTrace:
     active_products: tuple[ActiveProduct, ...] = ()  # 판정 당시 등록무게·재고 스냅샷
     loadcell_samples: tuple[LoadcellSample, ...] = ()
     channel_weight_events: tuple[ChannelWeightEvent, ...] = ()
+    loadcell_evidence: LoadcellEvidence | None = None
 
 
 @dataclass(frozen=True)
@@ -285,6 +287,12 @@ class TriggerPipeline:
         analyzer = self._analyzer_factory(profile)
         analysis = analyzer.analyze(req.loadcells)
         trace.channel_weight_events = tuple(analysis.events)
+        trace.loadcell_evidence = LoadcellEvidence(
+            (analysis.observed_delta_weight if analysis.observed_delta_weight is not None
+             else analysis.delta_weight),
+            analysis.events, analysis.pending_returns, tuple(req.loadcells),
+            getattr(analyzer, "stabilization_wait_s", 1.0),
+        )
         if analysis.terminal_levels:
             trace.loadcell_terminal_levels = [
                 {
@@ -314,8 +322,10 @@ class TriggerPipeline:
             # 실패 유형을 사후 구분할 수 없다.
             trace.reason_codes.append(f"loadcell_{analysis.reason}")
         if analysis.reason == "needs_return_stabilization":
-            # 재수집은 장치측 훅 (QA Q3 ① 순서 계약) — 구간화 보류 사실만 기록
+            # 대기량은 별도 보존하고 이미 확인된 채널만 이번 판정에 사용한다.
             trace.reason_codes.append("return_stabilization_pending")
+            if analysis.events:
+                trace.reason_codes.append("settled_channels_preserved")
         if analysis.reason == "final_delta_unstable":
             trace.reason_codes.append("loadcell_final_delta_unstable")
         delta = analysis.delta_weight
@@ -328,17 +338,27 @@ class TriggerPipeline:
         )
         masked = (below_profile_gate or below_pilot_gate) and _freezer_masked_movement(
             profile, analysis.segments, snapshot.products, trace)
-        if (below_profile_gate or below_pilot_gate) and not masked:
+        pending_vision = any(
+            e.delta_grams >= (profile.min_trigger_delta_grams or profile.min_weight_change_grams)
+            for e in analysis.pending_returns
+        )
+        if (below_profile_gate or below_pilot_gate) and not masked and not pending_vision:
             # 저무게 스킵: vision 전체 생략 = YOLO 호출 0 (QA Q8)
             trace.reason_codes.append("low_weight_skip")
             judgment = JudgmentResult(
                 JudgmentStatus.NO_DETECTION,
-                reason="below_min_weight_change",
-                strategy="low_weight_skip",
+                reason=("return_stabilization_pending" if analysis.pending_returns
+                        else "below_min_weight_change"),
+                strategy=("return_stabilization_pending" if analysis.pending_returns
+                          else "low_weight_skip"),
             )
             return self._outcome(session_id, req, delta, analysis.segments, judgment, trace)
 
-        candidates = self._run_vision(req, profile, snapshot, delta, trace)
+        # 반납만 대기 중인 클립도 기존처럼 비전 증거를 수집한다. 대기량을
+        # 판정 delta에 섞지 않으며, 다음 창이 이미 반납 후 값에서 시작할 때 사용한다.
+        vision_delta = (analysis.observed_delta_weight
+                        if pending_vision and not analysis.events else delta)
+        candidates = self._run_vision(req, profile, snapshot, vision_delta, trace)
         if not profile.weight_is_discriminative:
             terminals = {level.channel: level for level in analysis.terminal_levels}
             span_limit = profile.final_stability_span_grams
@@ -386,6 +406,13 @@ class TriggerPipeline:
             )
             return self._outcome(
                 session_id, req, delta, analysis.segments, judgment, trace, candidates
+            )
+        if pending_vision and (below_profile_gate or below_pilot_gate):
+            return self._outcome(
+                session_id, req, delta, analysis.segments,
+                JudgmentResult(JudgmentStatus.NO_DETECTION,
+                               reason="return_stabilization_pending",
+                               strategy="return_stabilization_pending"), trace, candidates,
             )
         if not profile.weight_is_discriminative and delta >= profile.min_weight_change_grams:
             # 양수 순변화의 반납 증거. 혼합 행동은 CLOSE에서 별도로 순변화를 검증한다.
@@ -1067,6 +1094,7 @@ class TriggerPipeline:
             change_timestamps=tuple(req.change_timestamps),
             freezer_return=trace.freezer_return,
             freezer_movement=trace.freezer_movement,
+            loadcell_evidence=trace.loadcell_evidence,
         )
         return TriggerOutcome(event, trace)
 
