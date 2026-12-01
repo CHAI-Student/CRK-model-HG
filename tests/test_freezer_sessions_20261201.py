@@ -56,8 +56,8 @@ def vision_material(trace):
     return voting, tuple(sorted(windows, key=lambda w: (w.camera, w.first, w.last, w.class_id)))
 
 
-def replay(index, monkeypatch, *, new_evidence=True):
-    case = CASES[index]
+def replay(index, monkeypatch, *, new_evidence=True, cases=CASES, vision_builder=vision_material):
+    case = cases[index]
     products = tuple(ActiveProduct(**p) for p in case["products"])
     saved_events = [event_from_dict(e) for e in case["events"]]
     saved = {(e.zone, e.ts): (e, tr) for e, tr in zip(saved_events, case["traces"], strict=True)}
@@ -70,7 +70,10 @@ def replay(index, monkeypatch, *, new_evidence=True):
         trace.vote_summary = tr["vote_summary"]
         if not new_evidence:
             return e.vision_candidates
-        voting, trace.take_windows = vision_material(tr)
+        material = vision_builder(tr)
+        voting, trace.take_windows = material[:2]
+        if len(material) > 2:
+            trace.take_pairs = material[2]
         supported = {w.class_id for w in trace.take_windows}
         supported.update(c.class_id for c in m.take_candidates if c.vote_count >= 3)
         revived = voting.share_rejected_candidates(supported)
@@ -91,7 +94,8 @@ def replay(index, monkeypatch, *, new_evidence=True):
         assert outcome.event.status == "ok", outcome.event.judgment.reason
         assert outcome.event.delta_weight == pytest.approx(e.delta_weight)
         if e.freezer_movement:
-            assert replace(outcome.event.freezer_movement, take_windows=()) == e.freezer_movement
+            assert replace(outcome.event.freezer_movement, take_windows=(),
+                           take_pairs=()) == e.freezer_movement
         events.append(outcome.event)
     return events, products
 

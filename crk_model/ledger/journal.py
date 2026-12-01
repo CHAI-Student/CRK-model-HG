@@ -25,6 +25,7 @@ from crk_model.core.types import (
     JudgmentResult,
     JudgmentStatus,
     ProductCount,
+    TakePair,
     TakeWindow,
     VisionCandidate,
     WeightSegment,
@@ -55,6 +56,7 @@ def movement_to_dict(evidence: FreezerMovementEvidence) -> dict:
         "take_order": list(evidence.take_order),
         "stable_channel_deltas": list(evidence.stable_channel_deltas),
         "take_windows": [asdict(w) for w in evidence.take_windows],
+        "take_pairs": [asdict(p) for p in evidence.take_pairs],
     }
 
 
@@ -124,6 +126,7 @@ def event_from_dict(d: dict) -> TriggerEvent:
                 tuple(d["freezer_movement"].get("take_order", ())),
                 tuple(d["freezer_movement"].get("stable_channel_deltas", ())),
                 tuple(TakeWindow(**w) for w in d["freezer_movement"].get("take_windows", ())),
+                tuple(TakePair(**p) for p in d["freezer_movement"].get("take_pairs", ())),
             ) if d.get("freezer_movement") is not None else None
         ),
     )

@@ -51,6 +51,11 @@ from crk_model.ledger.freezer_close_checks import (
     suppress_partial_fingerprint_duplicates,
     suppress_unsupported_multi_counts,
 )
+from crk_model.ledger.freezer_episode import (
+    fold_initial_load,
+    fold_unmatched_tray_load,
+    recover_unbilled_take,
+)
 from crk_model.ledger.freezer_movements import resolve_mixed_movements
 from crk_model.ledger.freezer_returns import (
     ReturnMatch,
@@ -245,6 +250,7 @@ def _pass_returns(
                 bundle = match_same_floor_take_bundle(
                     e, events, eligible, tol,
                     prof.min_trigger_delta_grams or prof.min_weight_change_grams,
+                    take_gate=prof.count_gate, count_unit_slack=count_unit_slack,
                 )
                 if bundle is not None:
                     matched = bundle
@@ -566,6 +572,9 @@ class CloseSettler:
         notes: list[str] = []
         ok = _ok_events(events)
         products = tuple(self._products_provider()) if self._products_provider else ()
+        ok, initial_load_zones = fold_initial_load(
+            ok, profiles, self.default_profile, products, notes, self.cross_zone,
+        )
         ok, vision_identity_zones = preserve_take_identity(
             ok, profiles, self.default_profile, products, notes,
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
@@ -628,6 +637,9 @@ class CloseSettler:
             ok, profiles, self.default_profile, floor, notes,
             count_unit_slack=self.count_unit_slack,
         )
+        ok, tray_load_zones = fold_unmatched_tray_load(
+            ok, profiles, self.default_profile, products, notes, self.cross_zone,
+        )
         ok = resolve_mixed_movements(
             ok, profiles, products, self.default_profile, notes,
             count_unit_slack=self.count_unit_slack,
@@ -645,6 +657,10 @@ class CloseSettler:
             count_unit_slack=self.count_unit_slack, min_confidence=self.combo_min_conf,
         )
         ok = recover_partial_count(ok, profiles, self.default_profile, notes)
+        ok, episode_zones = recover_unbilled_take(
+            ok, profiles, self.default_profile, products, notes, self.cross_zone,
+            count_unit_slack=self.count_unit_slack,
+        )
         ok, folded_review = fold_contact_release(ok, profiles, self.default_profile, floor, notes)
         # 2026-11-26 carried-out 정체성 (freezer_carried_out, yoona.md
         # #freezer-carried-out-20261126): 같은 무게대 두 상품 중 다음 층으로 들려
@@ -678,7 +694,8 @@ class CloseSettler:
             # 앞선 순변화/반납 차감은 그대로 허용한다.
             protected_zones=(protected | unsupported_count_zones
                              | vision_identity_zones | ordered_identity_zones
-                             | unassigned_tray_zones | take_combo_zones | take_window_zones),
+                             | unassigned_tray_zones | take_combo_zones | take_window_zones
+                             | initial_load_zones | tray_load_zones | episode_zones),
         )
 
         # OPS 로그용: basket이 비어 있어도(예: unmatched_return만 있던 zone)

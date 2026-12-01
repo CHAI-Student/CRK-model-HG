@@ -104,7 +104,8 @@ def match_movement_return(
 
 def match_same_floor_take_bundle(
     event: TriggerEvent, earlier_events: Sequence[TriggerEvent], lots: Sequence[TakeLot],
-    tolerance: float, minimum: float,
+    tolerance: float, minimum: float, *, take_gate: float | None = None,
+    count_unit_slack: float = 5.0,
 ) -> ReturnMatch | None:
     """새 취출 구간으로 확인한 한 묶음이 같은 층에 전량 돌아온 경우.
 
@@ -130,10 +131,26 @@ def match_same_floor_take_bundle(
             or take.delta_weight >= 0 or not take.judgment.products
             or (len(take.judgment.products) < 2
                 and take.judgment.strategy != "freezer_take_identity_minimum")
-            or m is None or not m.stabilized or not m.take_windows
-            or stable is None or abs(stable - take.delta_weight) > tolerance
-            or abs(stable + returned_stable) > tolerance
-            or abs(-take.delta_weight - event.delta_weight) > tolerance):
+            or m is None or not m.stabilized or not m.take_windows):
+        return None
+    n = sum(pc.count for pc in take.judgment.products)
+    registered = sum(pc.product.unit_weight * pc.count for pc in take.judgment.products)
+    simultaneous = {cid for pair in m.take_pairs if pair.observations >= 2
+                    for cid in (pair.first_class, pair.second_class)}
+    adjusted_bundle = (take.judgment.strategy == "freezer_episode_take" and stable is None
+                       and take_gate is not None and len(take.judgment.products) >= 2
+                       and {pc.product.class_id for pc in take.judgment.products} <= simultaneous
+                       and abs(-take.delta_weight - registered)
+                       <= 2 * (take_gate + count_unit_slack * (n - 1)))
+    if adjusted_bundle:
+        # 초기 하중을 합친 묶음은 안정 끝점을 만들지 않았다. 이미 검증한 상품·수량의
+        # 등록 합계와 반납 분석값/안정값이 모두 맞을 때만 전량 반납을 확인한다.
+        if (abs(event.delta_weight - registered) > tolerance
+                or abs(returned_stable - registered) > tolerance):
+            return None
+    elif (stable is None or abs(stable - take.delta_weight) > tolerance
+          or abs(stable + returned_stable) > tolerance
+          or abs(-take.delta_weight - event.delta_weight) > tolerance):
         return None
     expected = {pc.product.product_id: pc.count for pc in take.judgment.products}
     visible = {c.class_id for c in evidence.candidates

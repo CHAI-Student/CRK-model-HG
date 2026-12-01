@@ -44,15 +44,42 @@ baseline은 손 신호에 의존해 top(프리롤에 이미 손)에서는 무력
 """
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from crk_model.core.types import TakeWindow
+from crk_model.core.types import TakePair, TakeWindow
 from crk_model.perception.detector import Detection
 from crk_model.perception.motion_direction import MotionDirectionConfig, summarize_direction
 
 _ZERO_BBOX = (0.0, 0.0, 0.0, 0.0)
+
+
+def take_pairs_from_observations(
+    windows: Sequence[TakeWindow], observations: Mapping[tuple[str, int], Sequence[Detection]],
+) -> tuple[TakePair, ...]:
+    """같은 프레임의 별개 박스 근거. 겹친 라벨·카메라 중복·프레임 수는 개수가 아니다."""
+    pairs: dict[tuple[str, int, int], set[int]] = defaultdict(set)
+    for (camera, pos), detections in observations.items():
+        active = {w.class_id for w in windows
+                  if w.camera == camera and w.first <= pos <= w.last}
+        ds = [d for d in detections if d.class_id in active and len(d.bbox) == 4
+              and all(math.isfinite(v) for v in d.bbox)
+              and d.bbox[2] > d.bbox[0] and d.bbox[3] > d.bbox[1]]
+        for i, a in enumerate(ds):
+            for b in ds[i + 1:]:
+                if a.class_id == b.class_id:
+                    continue
+                ax, ay, ar, ab = a.bbox
+                bx, by, br, bb = b.bbox
+                intersection = max(0, min(ar, br) - max(ax, bx)) * max(0, min(ab, bb) - max(ay, by))
+                if intersection > .1 * min((ar - ax) * (ab - ay), (br - bx) * (bb - by)):
+                    continue
+                ca, cb = sorted((a.class_id, b.class_id))
+                pairs[camera, ca, cb].add(pos)
+    return tuple(TakePair(cam, a, b, len(positions))
+                 for (cam, a, b), positions in sorted(pairs.items()) if len(positions) >= 2)
 
 
 def take_windows_for_track(
@@ -438,6 +465,19 @@ class MotionEvidence:
                  if d.confidence >= entry_conf.get(track.camera, 0.0)],
             ))
         return tuple(sorted(windows, key=lambda w: (w.camera, w.first, w.last, w.class_id)))
+
+    def take_pairs(
+        self, entry_conf: Mapping[str, float], windows: Sequence[TakeWindow] | None = None,
+    ) -> tuple[TakePair, ...]:
+        observations = defaultdict(list)
+        for track in self._track_by_id.values():
+            if not self.track_qualifies(track.tid) or self.track_held(track.tid):
+                continue
+            for pos, detection in track.detections:
+                if detection.confidence >= entry_conf.get(track.camera, 0.0):
+                    observations[track.camera, pos].append(detection)
+        return take_pairs_from_observations(
+            self.take_windows(entry_conf) if windows is None else windows, observations)
 
     def action_frames(self, entry_conf: Mapping[str, float]) -> tuple[dict, set, set]:
         """진단용 방향별 투표 재료/불확실 방향/경계 통과. 진단 상한 미적용.

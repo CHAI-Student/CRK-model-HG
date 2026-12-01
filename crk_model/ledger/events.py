@@ -4,7 +4,13 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from crk_model.core.types import JudgmentResult, TakeWindow, VisionCandidate, WeightSegment
+from crk_model.core.types import (
+    JudgmentResult,
+    TakePair,
+    TakeWindow,
+    VisionCandidate,
+    WeightSegment,
+)
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,7 @@ class FreezerMovementEvidence:
     # 양 끝의 흔들림 폭이 프로파일 기준 이내일 때만 전체 채널을 보존한다.
     stable_channel_deltas: tuple[float, ...] = ()
     take_windows: tuple[TakeWindow, ...] = ()
+    take_pairs: tuple[TakePair, ...] = ()
 
 
 @dataclass(frozen=True)

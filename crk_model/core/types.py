@@ -70,6 +70,16 @@ class TakeWindow:
 
 
 @dataclass(frozen=True)
+class TakePair:
+    """같은 카메라의 취출 구간에서 분리된 두 종류 박스를 함께 본 프레임 수."""
+
+    camera: str
+    first_class: int
+    second_class: int
+    observations: int
+
+
+@dataclass(frozen=True)
 class WeightSegment:
     """ingest에서 정규화된 로드셀 변화 구간 (D4). delta_grams는 부호 유지."""
 

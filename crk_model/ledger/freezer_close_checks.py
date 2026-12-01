@@ -45,7 +45,7 @@ def suppress_unsupported_multi_counts(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
     default: SensorProfile, notes: list[str],
 ) -> tuple[list[TriggerEvent], set[int]]:
-    """취출 방향 근거가 있는데 그 방향에도, 비전 최다 득표에도 없는 SKU의 ×n을 뺀다.
+    """취출 방향·새 이동 구간·비전 최다 득표 어느 쪽에도 없는 SKU의 ×n을 뺀다.
 
     냉동의 무게 적합이 약한 작은 상품 여러 개를 선택한 경우(ses-33·41)다.
     방향 기록이 없는 구 이벤트와 실제 취출 방향/최다 득표 SKU의 다개 청구는 유지한다.
@@ -62,6 +62,8 @@ def suppress_unsupported_multi_counts(
             continue
         take_classes = {c.class_id for c in m.take_candidates
                         if c.class_id > 0 and c.vote_count >= 3}
+        take_classes.update(w.class_id for w in m.take_windows
+                            if w.votes >= 2 and w.observations >= 3)
         if not take_classes:
             out.append(e)
             continue
@@ -246,9 +248,12 @@ def suppress_partial_fingerprint_duplicates(
     products: Sequence[ActiveProduct], default: SensorProfile, notes: list[str],
     cfg: CrossZonePenaltyConfig, *, count_unit_slack: float = 5.0,
 ) -> list[TriggerEvent]:
-    """⑥ 다른 층의 무게 검증된 COMPLETE 청구와 같은 클래스·같은 개수·같은 영상 지문이
+    """⑥ 다른 층의 무게 검증된 COMPLETE 청구와 같은 클래스·같은 영상 지문이
     겹치는 창에서 PARTIAL로 다시 청구됐고, 그 PARTIAL 무게가 그 상품의 어떤 개수와도
     맞지 않으면 손에 든 상품의 재청구로 보고 뺀다 (ses-3-1795594851 1층 98).
+
+    새 이동 구간이 있는 near-gate 다개 청구는 수량이 달라도 같은 영상 중복을 확인한다.
+    기본 개수 게이트로 검증된 별도 취출은 이 확장으로 제거하지 않는다.
 
     남는 상품이 없으면 그 클래스를 뺀 후보로 다시 판정해 COMPLETE일 때만 채택한다.
     작은 채널 판정 제외(③, pipeline)와 함께여야 한다 — 그렇지 않으면 50g 미만
@@ -270,8 +275,15 @@ def suppress_partial_fingerprint_duplicates(
                 continue
             others = sum(o.product.unit_weight * o.count
                          for o in p.judgment.products if o is not pc)
-            if not _weight_decisively_inconsistent(-p.delta_weight - others, pc.product,
-                                                   prof.count_gate, count_unit_slack):
+            target = -p.delta_weight - others
+            near_multi = (pc.count >= 2 and "near_gate" in p.judgment.reason
+                          and p.freezer_movement is not None
+                          and bool(p.freezer_movement.take_windows)
+                          and abs(target - pc.product.unit_weight * pc.count)
+                          > prof.count_gate + count_unit_slack * (pc.count - 1))
+            if not near_multi and not _weight_decisively_inconsistent(
+                target, pc.product, prof.count_gate, count_unit_slack,
+            ):
                 continue
             for c in out:
                 if (c is p or c.zone == p.zone or c.status != "ok"
@@ -279,7 +291,7 @@ def suppress_partial_fingerprint_duplicates(
                     continue
                 cpc = next((x for x in c.judgment.products if x.product.class_id == cid), None)
                 theirs = next((x for x in c.vision_candidates if x.class_id == cid), None)
-                if cpc is None or theirs is None or cpc.count != pc.count:
+                if cpc is None or theirs is None or (cpc.count != pc.count and not near_multi):
                     continue
                 expected = sum(x.product.unit_weight * x.count for x in c.judgment.products)
                 n = sum(x.count for x in c.judgment.products)
