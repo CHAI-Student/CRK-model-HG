@@ -13,6 +13,7 @@ yolo_calls / reason_codes.
 """
 from __future__ import annotations
 
+import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -99,6 +100,7 @@ class TriggerTrace:
     processed_frames: dict[str, int] = field(default_factory=dict)
     gate_skipped_frames: dict[str, int] = field(default_factory=dict)  # I8 신설
     yolo_calls: int = 0
+    timing_ms: dict[str, float] = field(default_factory=dict)
     reason_codes: list[str] = field(default_factory=list)
     # issue #6 진단(work item 3): vision_candidates=[]인데 yolo_calls는 높은
     # 케이스를 사후에 재구성하기 위한 클래스별/카메라별 요약
@@ -285,7 +287,9 @@ class TriggerPipeline:
             return self._outcome(session_id, req, 0.0, (), judgment, trace)
 
         analyzer = self._analyzer_factory(profile)
+        started = time.perf_counter()
         analysis = analyzer.analyze(req.loadcells)
+        trace.timing_ms["loadcell"] = (time.perf_counter() - started) * 1000.0
         trace.channel_weight_events = tuple(analysis.events)
         trace.loadcell_evidence = LoadcellEvidence(
             (analysis.observed_delta_weight if analysis.observed_delta_weight is not None
@@ -358,7 +362,9 @@ class TriggerPipeline:
         # 판정 delta에 섞지 않으며, 다음 창이 이미 반납 후 값에서 시작할 때 사용한다.
         vision_delta = (analysis.observed_delta_weight
                         if pending_vision and not analysis.events else delta)
+        started = time.perf_counter()
         candidates = self._run_vision(req, profile, snapshot, vision_delta, trace)
+        trace.timing_ms["vision"] = (time.perf_counter() - started) * 1000.0
         if not profile.weight_is_discriminative:
             terminals = {level.channel: level for level in analysis.terminal_levels}
             span_limit = profile.final_stability_span_grams
@@ -812,6 +818,7 @@ class TriggerPipeline:
             )
             voting.attach_motion_evidence(evidence)
         filtered_out: dict[str, int] = {}  # 진단(work item 3): 카메라별 필터 제거 개수
+        detector_seconds = 0.0
         # P0-2 (원본 _inference_allowed_class_ids 동형): 판매중 상품의 매핑된
         # class만 추론 허용 — 미매핑 센티널(-1)은 제외. hand는 top에 항상,
         # side에는 side_hand_enabled일 때만 포함한다 (기본 off = 원본 동작 —
@@ -915,10 +922,12 @@ class TriggerPipeline:
                     _pending=pending,
                 ) -> None:
                     """대기 배치 1회 추론 후 프레임별 순차 소비 (T2-2)."""
-                    nonlocal camera_filtered_out
+                    nonlocal camera_filtered_out, detector_seconds
+                    started = time.perf_counter()
                     results = batch_detect(
                         [f for _, f in _pending], allowed_class_ids=_allowed
                     )
+                    detector_seconds += time.perf_counter() - started
                     for (bpos, _), raw in zip(_pending, results, strict=True):
                         camera_filtered_out += consume(_camera, bpos, list(raw), _latch)
                     _pending.clear()
@@ -931,12 +940,14 @@ class TriggerPipeline:
                         if not decision.infer:
                             continue
                         if batch_detect is None:
+                            started = time.perf_counter()
                             raw = list(
                                 self._detector.detect(
                                     getattr(frame, "full", frame),
                                     allowed_class_ids=allowed,
                                 )
                             )
+                            detector_seconds += time.perf_counter() - started
                             camera_filtered_out += consume(camera, pos, raw, latch)
                         else:
                             # I16 주의: 배치 대기 중에는 래치 갱신이 늦으므로
@@ -988,6 +999,7 @@ class TriggerPipeline:
             # 승격 장치)는 2026-07-30 폐기.
             "tube_diag": _with_tubes(voting.tube_summary(), evidence),
         }
+        trace.timing_ms["detector"] = detector_seconds * 1000.0
         if voting.ratio_denominator != "gate":
             # 분모 의미가 바뀐 세션임을 아카이브에 명시 — 과거 세션과
             # vote_ratio를 섞어 비교할 때의 단일 정의(함정 #4) 보호.

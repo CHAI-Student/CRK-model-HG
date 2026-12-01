@@ -151,10 +151,29 @@ class UltralyticsEngineDetector:
         )
 
     def _to_detections(self, result) -> list[Detection]:
-        detections: list[Detection] = []
         boxes = result.boxes
         if boxes is None:
-            return detections
+            return []
+        # Ultralytics Boxes.data는 [x1,y1,x2,y2,conf,cls]이며 추적 결과는
+        # conf 앞에 track_id가 하나 더 있다. GPU scalar를 박스마다 꺼내면
+        # 각 변환이 별도 동기화를 유발한다. 원본 행렬을 한 번만 CPU로 옮겨
+        # 모든 좌표·신뢰도·순서를 그대로 읽는다.
+        data = getattr(boxes, "data", None)
+        shape = getattr(data, "shape", ())
+        if len(shape) == 2 and shape[1] in (6, 7) and hasattr(data, "tolist"):
+            cpu = getattr(data, "cpu", None)
+            rows = (cpu() if callable(cpu) else data).tolist()
+            return [
+                Detection(
+                    class_id=int(row[-1]), confidence=float(row[-2]),
+                    is_hand=int(row[-1]) == self._hand_class,
+                    bbox=tuple(float(value) for value in row[:4]),
+                )
+                for row in rows
+            ]
+
+        # Boxes 프로토콜만 제공하는 검출 결과도 기존처럼 처리한다.
+        detections: list[Detection] = []
         for box in boxes:
             cls = int(box.cls[0])
             x1, y1, x2, y2 = (float(v) for v in box.xyxy[0])

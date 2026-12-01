@@ -478,6 +478,7 @@ class ModelService:
         error_detail = "" if settlement is None else settlement.block_reason
         if state is DoorState.ERROR and settlement is None:
             error_detail = "barrier_timeout"
+        started = time.perf_counter()
         path = self.archive.save(
             session_id,
             status,
@@ -488,6 +489,8 @@ class ModelService:
             error_detail=error_detail,
             finalized_at=self._clock(),
         )
+        logger.info("[SESSION_ARCHIVE] session=%s elapsed_ms=%.1f", session_id,
+                    (time.perf_counter() - started) * 1000.0)
         if path is not None:
             ops_logger.info("[OPS][SESSION_ARCHIVE] path=%s", path)
 

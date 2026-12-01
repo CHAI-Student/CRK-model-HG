@@ -126,6 +126,8 @@ def _trace_to_dict(trace: TriggerTrace | None) -> dict:
         "reason_codes": list(trace.reason_codes),
         "vote_summary": dict(trace.vote_summary) if trace.vote_summary else {},
     }
+    if trace.timing_ms:
+        out["timing_ms"] = dict(trace.timing_ms)
     if trace.decision_coordinate_origin is not None:
         out["decision_coordinate_origin"] = trace.decision_coordinate_origin
     if trace.active_products:

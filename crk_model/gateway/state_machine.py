@@ -308,12 +308,16 @@ class MultiZoneGateway:
 
     def _settle(self) -> FinalizedSettlement:
         assert self.session_id is not None
-        return self._settler.settle(
+        started = time.perf_counter()
+        result = self._settler.settle(
             self.session_id,
             self._event_log.events_for(self.session_id),
             self._profiles,
             self._event_log,
         )
+        logger.info("[SETTLE] session=%s elapsed_ms=%.1f", self.session_id,
+                    (time.perf_counter() - started) * 1000.0)
+        return result
 
 
 def build_payment_payload(settlement: FinalizedSettlement) -> dict:
@@ -362,7 +366,8 @@ def build_payment_payload(settlement: FinalizedSettlement) -> dict:
                 "productCount": sum(p["count"] for p in products),
                 "weightDelta": round(z.weight_delta, 1),
                 "confidence": z.confidence,
-                "status": z.status,  # judgment 기준 결제 status ("complete"/"review"/"partial") — confidence threshold 미사용
+                # judgment 기준 결제 status — confidence threshold 미사용
+                "status": z.status,
             }
         )
         all_products.extend(products)

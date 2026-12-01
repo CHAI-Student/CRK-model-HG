@@ -107,12 +107,13 @@ class SerialTriggerWorker:
             log(
                 "[TRIGGER] done in %.2fs: session=%s zone=%d status=%s judgment=%s "
                 "delta=%.1fg products=%s yolo_calls=%d frames=%s "
-                "reasons=%s accepted=%s",
+                "reasons=%s accepted=%s timing_ms=%s",
                 elapsed_ms / 1000.0, session_id, ev.zone, ev.status,
                 ev.judgment.status.value, ev.delta_weight,
                 [(pc.product.name, pc.count) for pc in ev.judgment.products],
                 tr.yolo_calls, dict(tr.processed_frames),
                 tr.reason_codes, accepted,
+                {key: round(value, 1) for key, value in tr.timing_ms.items()},
             )
             if not accepted:
                 # I11: 확정 후 유입 — 정산에 반영되지 않음 (유실 아님, rejected 기록)
