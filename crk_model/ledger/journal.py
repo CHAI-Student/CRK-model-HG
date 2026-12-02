@@ -90,6 +90,7 @@ def movement_to_dict(evidence: FreezerMovementEvidence) -> dict:
         "take_windows": [asdict(w) for w in evidence.take_windows],
         "take_pairs": [asdict(p) for p in evidence.take_pairs],
         "channel_weights": [asdict(c) for c in evidence.channel_weights],
+        "take_overlaps": [asdict(p) for p in evidence.take_overlaps],
     }
 
 
@@ -163,6 +164,7 @@ def event_from_dict(d: dict) -> TriggerEvent:
                 tuple(TakePair(**p) for p in d["freezer_movement"].get("take_pairs", ())),
                 tuple(ChannelWeightEvidence(**c)
                       for c in d["freezer_movement"].get("channel_weights", ())),
+                tuple(TakePair(**p) for p in d["freezer_movement"].get("take_overlaps", ())),
             ) if d.get("freezer_movement") is not None else None
         ),
         loadcell_evidence=loadcell_from_dict(d.get("loadcell_evidence")),

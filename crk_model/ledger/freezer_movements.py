@@ -82,6 +82,10 @@ def resolve_mixed_movements(
                     f"take={taken.delta_weight:.1f}g:return={returned.delta_weight:.1f}g:"
                     f"net={event.delta_weight:.1f}g"
                 )
+                if taken.judgment.strategy == "freezer_mixed_window_recovery":
+                    notes.append(f"zone{event.zone}:freezer_mixed_window_recovery:"
+                                 + ",".join(f"class{pc.product.class_id}x{pc.count}"
+                                            for pc in taken.judgment.products))
                 continue
         if event.delta_weight < 0 and (
                 event.judgment.status is JudgmentStatus.COMPLETE
@@ -307,6 +311,35 @@ def _split_mixed(
     carried = ({lot.product.class_id for lot, _ in allocation if lot.zone != event.zone}
                - {lot.product.class_id for lot, _ in allocation if lot.zone == event.zone})
     take_candidates = tuple(c for c in taking if c.class_id not in carried)
+    recovered_window = False
+    if not take_candidates and carried and returned_part is suffix:
+        # 반환한 들고 온 상품의 궤적에 가려진 새 상품을 복구한다. 두 카메라의
+        # 독립된 취출 구간, 전체 영상 후보와 남은 하강량이 모두 일치해야 한다.
+        possible = []
+        by_class = {p.class_id: p for p in products if p.stock_qty > 0
+                    and math.isfinite(p.unit_weight) and p.unit_weight > 0}
+        for c in event.vision_candidates:
+            product = by_class.get(c.class_id)
+            if (product is None or c.class_id in carried or c.class_id in returned_classes
+                    or any(lot.product.class_id == c.class_id for lot in lots)
+                    or c.head_votes or c.vote_count < 3 or not math.isfinite(c.confidence)
+                    or c.confidence < .8
+                    or abs(taken_weight - product.unit_weight) > tolerance):
+                continue
+            cameras = set()
+            for w in movement.take_windows:
+                if (w.class_id != c.class_id or w.votes < 2 or w.observations < 3
+                        or w.first < 0 or w.first >= w.last):
+                    continue
+                if any(previous.class_id in carried and previous.camera == w.camera
+                       and previous.votes >= 3 and previous.first < previous.last < w.first
+                       for previous in movement.take_windows):
+                    cameras.add(w.camera)
+            if len(cameras) >= 2:
+                possible.append(c)
+        if len(possible) == 1:
+            take_candidates = tuple(possible)
+            recovered_window = True
     if not take_candidates:
         # 취출 방향 후보가 들고 온 SKU뿐이면 반납만 연결하고, 이 층에서 꺼낸 상품은 영상
         # 근거가 없으므로 청구하지 않는다 — 남은 무게는 정산에서 review로 드러난다.
@@ -324,6 +357,11 @@ def _split_mixed(
             return None
         if any(pc.product.class_id in returned_classes for pc in judgment.products):
             return None  # 같은 SKU의 반복/개수 혼합은 이 증거만으로 분해하지 않는다.
+        if recovered_window:
+            judgment = replace(judgment, status=JudgmentStatus.PARTIAL,
+                               confidence=judgment.confidence * .6,
+                               reason="freezer_mixed_window_recovery:" + judgment.reason,
+                               strategy="freezer_mixed_window_recovery")
     taken = replace(
         event, ts=segments[last_take].end_ts, delta_weight=-taken_weight, segments=(),
         judgment=replace(judgment, reason="freezer_mixed_take:" + judgment.reason),

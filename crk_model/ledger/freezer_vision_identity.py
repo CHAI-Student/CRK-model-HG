@@ -25,7 +25,7 @@ from crk_model.ledger.cross_zone import (
     windows_mutually_overlap,
 )
 from crk_model.ledger.events import TriggerEvent
-from crk_model.ledger.freezer_returns import loaded_take_drop
+from crk_model.ledger.freezer_returns import loaded_take_drop, stable_movement_delta
 
 _SEEN_VOTES = 3
 
@@ -70,6 +70,40 @@ def recover_carried_take_identity(
             if (len(returns) == 1
                     and abs(drop - by_class[c.class_id].unit_weight) <= p.count_gate):
                 chosen, reason = c.class_id, "freezer_loaded_take_return_identity"
+        # 뒤의 반납 영상과 같은 종류·실측으로 연결되는 뚜렷한 새 취출이 있다면,
+        # 취출 구간에 없는 기존 청구가 영상에 남아 있더라도 그 후보를 복원한다.
+        if (chosen is None and ranked and ranked[0].class_id != old
+                and ranked[0].vote_count >= 2 * full.get(old, ranked[0]).vote_count
+                and old not in direction | windows and m.stable_channel_deltas
+                and abs(sum(m.stable_channel_deltas) - e.delta_weight) <= p.count_gate
+                and _weight_far_from_single(e, claims[0].product, p.count_gate)):
+            c = ranked[0]
+            product = by_class.get(c.class_id)
+            cams = {w.camera for w in m.take_windows if w.class_id == c.class_id
+                    and w.votes >= 3 and w.observations >= 3 and w.first < w.last}
+            if (product is not None and c.class_id in direction and len(cams) >= 2
+                    and _qualified(c, .8)
+                    and abs(-e.delta_weight - product.unit_weight) <= 2 * p.count_gate
+                    and not any(pc.product.class_id == c.class_id for previous in out[:i]
+                                if previous.session_id == e.session_id
+                                for pc in previous.judgment.products)):
+                returns = [r for r in out[i + 1:] if r.session_id == e.session_id
+                           and r.status == "ok" and r.freezer_return is not None
+                           and r.freezer_return.stabilized and r.delta_weight > 0
+                           and abs(r.delta_weight + e.delta_weight) <= return_tolerance(p)
+                           and stable_movement_delta(r.freezer_movement) is not None
+                           and abs(stable_movement_delta(r.freezer_movement) + e.delta_weight)
+                           <= return_tolerance(p)
+                           and any(v.class_id == c.class_id and v.vote_count >= 3
+                                   for v in r.freezer_return.candidates)]
+                if (len(returns) == 1 and not any(
+                        other.status != "ok"
+                        or (other.delta_weight > 0 and other.freezer_return is not None)
+                        or (other.delta_weight < 0 and any(
+                            pc.product.class_id == c.class_id for pc in other.judgment.products))
+                        for other in out[i + 1:] if other.session_id == e.session_id
+                        and other.ts < returns[0].ts)):
+                    chosen, reason = c.class_id, "freezer_return_confirmed_take_identity"
         prior = {pc.product.class_id for other in out[:i]
                  if other.session_id == e.session_id and other.delta_weight < 0
                  and (windows_mutually_overlap(e, other, cfg)
@@ -96,6 +130,11 @@ def recover_carried_take_identity(
         notes.append(f"zone{e.zone}:{reason}:class{old}->class{chosen}")
         preserved.add(e.zone)
     return out, preserved
+
+
+def _weight_far_from_single(event: TriggerEvent, product: ActiveProduct, gate: float) -> bool:
+    return (math.isfinite(product.unit_weight) and product.unit_weight > 0
+            and abs(-event.delta_weight - product.unit_weight) > 2 * gate)
 
 
 def recover_return_supported_take(

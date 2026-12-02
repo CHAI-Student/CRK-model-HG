@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import product as cartesian_product
 
 from crk_model.core.types import ActiveProduct, ProductCount, VisionCandidate, WeightSegment
 from crk_model.ledger.events import FreezerMovementEvidence, FreezerReturnEvidence, TriggerEvent
@@ -17,6 +18,7 @@ class TakeLot:
     unit_weight: float  # 한 SKU 취출은 abs(delta)/수량. 여러 SKU는 개별 측정이 없어 등록값.
     stable_unit_weight: float | None = None
     estimated_from_large_drop: bool = False
+    alternate_classes: frozenset[int] = frozenset()
 
 
 def record_take(
@@ -175,17 +177,29 @@ def match_two_visible_returns(
     """반납 방향에 두 상품이 모두 보이고 양쪽 실측 합이 맞는 경우만 연결한다."""
     evidence = event.freezer_return
     stable = stable_movement_delta(event.freezer_movement)
-    available = [lot for lot in lots if lot.remaining > 0]
     if (evidence is None or not evidence.stabilized or evidence.source != "return_direction"
             or not math.isfinite(event.delta_weight) or event.delta_weight <= 0
-            or stable is None or stable <= 0 or len(available) != 2
-            or any(lot.remaining != 1 or lot.estimated_from_large_drop
-                   or lot.stable_unit_weight is None for lot in available)):
+            or stable is None or stable <= 0):
         return None
-    ids = {lot.product.class_id for lot in available}
     visible = {c.class_id for c in evidence.candidates if c.class_id > 0
                and c.vote_count >= 3 and math.isfinite(c.confidence) and c.confidence > 0}
-    if len(ids) != 2 or visible != ids:
+    if len(visible) != 2:
+        return None
+    # 반납하지 않은 다른 종류의 취출은 그대로 남긴다. 동일 후보의 출처나
+    # 수량이 둘 이상이면 어느 것을 차감할지 유일하지 않아 보류한다.
+    choices = [[lot for lot in lots if lot.remaining > 0
+                and (lot.product.class_id == cid or cid in lot.alternate_classes)]
+               for cid in sorted(visible)]
+    # 하나의 취출을 두 번 차감하지 않으며, 연결이 여럿이면 무게로 고르지 않는다.
+    assignments = [pair for pair in cartesian_product(*choices)
+                   if len({id(lot) for lot in pair}) == 2]
+    if len(assignments) != 1:
+        return None
+    available = list(assignments[0])
+    if (len(available) != 2
+            or len({lot.product.product_id for lot in available}) != 2
+            or any(lot.remaining != 1 or lot.estimated_from_large_drop
+                   or lot.stable_unit_weight is None for lot in available)):
         return None
     if not all(math.isfinite(lot.unit_weight) and lot.unit_weight > 0
                and math.isfinite(lot.stable_unit_weight) and lot.stable_unit_weight > 0
@@ -198,7 +212,10 @@ def match_two_visible_returns(
             or abs(event.delta_weight - take_total) > tolerance
             or abs(stable - stable_total) > tolerance):
         return None
-    return ReturnMatch([(lot, 1) for lot in available], "matched_two_visible_returns",
+    alternate = any(cid != lot.product.class_id
+                    for cid, lot in zip(sorted(visible), available, strict=True))
+    reason = "matched_two_visible_returns_alternate" if alternate else "matched_two_visible_returns"
+    return ReturnMatch([(lot, 1) for lot in available], reason,
                        stable, stable_total, "stable_total")
 
 
@@ -516,7 +533,27 @@ def record_take_measured(
         return
     unit, stable_unit, estimated = measured
     pc = products[0]
-    lots.append(TakeLot(zone, pc.product, pc.count, unit, stable_unit, estimated))
+    aliases = set()
+    if pc.count == 1 and movement is not None and movement.stabilized and not estimated:
+        cid = pc.product.class_id
+        cameras = {}
+        for pair in movement.take_overlaps:
+            if cid not in (pair.first_class, pair.second_class) or pair.observations < 1:
+                continue
+            other = pair.second_class if pair.first_class == cid else pair.first_class
+            cameras.setdefault(other, set()).add(pair.camera)
+        for other, seen in cameras.items():
+            if not {"top", "side"} <= seen:
+                continue
+            if any({p.first_class, p.second_class} == {cid, other}
+                   and p.observations >= 2 for p in movement.take_pairs):
+                continue
+            aliases.add(other)
+        # 여러 대체 후보가 동시에 남으면 어느 것을 반환할지 확정하지 않는다.
+        if len(aliases) != 1:
+            aliases.clear()
+    lots.append(TakeLot(zone, pc.product, pc.count, unit, stable_unit, estimated,
+                        frozenset(aliases)))
 
 
 # 비전이 반납 SKU를 세션 취출 이력과 연결하지 못한 사유 중 세션 무게로 보완하는 것.

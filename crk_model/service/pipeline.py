@@ -128,6 +128,7 @@ class TriggerTrace:
     directional_take_order: tuple[int, ...] = ()
     take_windows: tuple[TakeWindow, ...] = ()
     take_pairs: tuple[TakePair, ...] = ()
+    take_overlaps: tuple[TakePair, ...] = ()
     active_products: tuple[ActiveProduct, ...] = ()  # 판정 당시 등록무게·재고 스냅샷
     loadcell_samples: tuple[LoadcellSample, ...] = ()
     channel_weight_events: tuple[ChannelWeightEvent, ...] = ()
@@ -396,6 +397,7 @@ class TriggerPipeline:
                     req.loadcells[0].ts, req.loadcells[2].ts,
                     req.loadcells[-3].ts, req.loadcells[-1].ts,
                 ) for level in analysis.terminal_levels) if len(req.loadcells) >= 6 else (),
+                trace.take_overlaps,
             )
             if (analysis.stabilized and not analysis.trailing_return_stabilized
                     and trace.freezer_movement.return_candidates):
@@ -1010,6 +1012,10 @@ class TriggerPipeline:
                 for camera in CAMERAS
             })
             trace.take_pairs = evidence.take_pairs({
+                camera: self._voting_params.get(f"entry_conf_{camera}", 0.0)
+                for camera in CAMERAS
+            }, trace.take_windows)
+            trace.take_overlaps = evidence.take_overlaps({
                 camera: self._voting_params.get(f"entry_conf_{camera}", 0.0)
                 for camera in CAMERAS
             }, trace.take_windows)

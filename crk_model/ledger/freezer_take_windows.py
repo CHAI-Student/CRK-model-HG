@@ -149,7 +149,34 @@ def resolve_take_windows(
             # 확인된 종류 한 개만 남기고 설명되지 않은 감소는 review로 남긴다.
             ranked = sorted(e.vision_candidates, key=lambda c: (-c.vote_count, -c.confidence))
             top = ranked[0] if ranked else None
+            # 다른 층에서 같은 영상의 1위가 이미 취출된 경우, 이 층의 양쪽
+            # 카메라가 본 별도 취출과 안정된 층 무게가 유일하게 맞는지 확인한다.
+            # 채널 각각의 작은 오차가 아니라 원래 층 전체 측정을 그대로 쓴다.
+            if (top is not None and e.judgment.reason.count("vision_first_identity_partial") >= 2
+                    and any(other.session_id == e.session_id and other.zone != e.zone
+                            and other.status == "ok"
+                            and other.judgment.status is JudgmentStatus.COMPLETE
+                            and any(pc.product.class_id == top.class_id
+                                    for pc in other.judgment.products)
+                            and abs(other.ts - e.ts) <= 1.0 for other in events)):
+                directional = {c.class_id for c in m.take_candidates if c.vote_count >= 3}
+                supported = []
+                for c in ranked[1:]:
+                    if (c.class_id not in pool or c.class_id not in directional
+                            or c.vote_count < 3 or c.head_votes or not math.isfinite(c.confidence)
+                            or c.confidence < .8
+                            or abs(-e.delta_weight - pool[c.class_id].unit_weight)
+                            > 2 * prof.count_gate):
+                        continue
+                    cameras = {w.camera for w in windows if w.class_id == c.class_id
+                               and w.votes >= 3}
+                    if len(cameras) >= 2:
+                        supported.append(c.class_id)
+                if len(supported) == 1:
+                    allocation = {supported[0]: 1}
+                    reason = "freezer_take_window_other_zone_identity"
             if (e.judgment.reason.count("vision_first_identity_partial") >= 2
+                    and allocation is None
                     and not any(other.zone == e.zone and other.ts < e.ts
                                 and abs(other.delta_weight) >= small for other in events)
                     and top is not None and top.class_id in pool and top.vote_count >= 3

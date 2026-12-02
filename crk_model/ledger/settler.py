@@ -307,6 +307,8 @@ def _pass_returns(
                     review.update(lot.zone for lot, _ in allocation)
                     if notes is not None:
                         notes.append(f"zone{e.zone}:freezer_return_two_visible")
+                        if pair.reason.endswith("_alternate"):
+                            notes.append(f"zone{e.zone}:freezer_return_overlap_alternate")
             if matched.measurement.startswith("stable_"):
                 if notes is not None:
                     notes.append(

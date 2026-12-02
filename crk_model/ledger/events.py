@@ -79,6 +79,8 @@ class FreezerMovementEvidence:
     take_windows: tuple[TakeWindow, ...] = ()
     take_pairs: tuple[TakePair, ...] = ()
     channel_weights: tuple[ChannelWeightEvidence, ...] = ()
+    # 같은 카메라·프레임의 거의 겹친 서로 다른 라벨. 상품 수가 아니다.
+    take_overlaps: tuple[TakePair, ...] = ()
 
 
 @dataclass(frozen=True)
