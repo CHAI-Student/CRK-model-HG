@@ -71,6 +71,7 @@ from crk_model.ledger.freezer_returns import (
     match_same_floor_return,
     match_same_floor_take_bundle,
     match_session_weight_return,
+    match_two_visible_returns,
     record_take_measured,
 )
 from crk_model.ledger.freezer_round_trip import (
@@ -261,6 +262,27 @@ def _pass_returns(
                 e.freezer_movement, prof.min_trigger_delta_grams,
             )
             allocation, reason = matched.allocation, matched.reason
+            # 다른 상품이 섞였을 수 있는 큰 취출에서 등록 무게를 대신 쓴 경우,
+            # 정체성 없는 동시 취출·반납의 방향 후보만으로 그 상품을 차감하지 않는다.
+            # split 이전 이벤트와 시간·층을 맞춰 일반적인 단독 반납은 그대로 둔다.
+            uncertain_split = (
+                allocation and any(lot.estimated_from_large_drop for lot, _ in allocation)
+                and e.judgment.reason == "freezer_tray_split_return"
+                and any(other.zone == e.zone and other.session_id == e.session_id
+                        and math.isclose(e.ts - other.ts, 0.001, abs_tol=1e-5)
+                        and other.judgment.reason.startswith("freezer_tray_split_take:")
+                        and not other.judgment.products for other in events)
+            )
+            if uncertain_split:
+                affected = {z for z in baskets
+                            if not _profile(profiles, z, default_profile).weight_is_discriminative}
+                affected.add(e.zone)
+                protected.update(affected)
+                review.update(affected)
+                if notes is not None:
+                    notes.append(f"zone{e.zone}:freezer_return_unresolved:"
+                                 "estimated_take_mixed_movement")
+                continue
             if not allocation and reason in {
                 "ambiguous_identity", "weight_mismatch", "no_prior_take",
             }:
@@ -276,6 +298,15 @@ def _pass_returns(
                     review.add(e.zone)
                     if notes is not None:
                         notes.append(f"zone{e.zone}:freezer_return_take_bundle")
+            if not allocation and reason in {"ambiguous_identity", "weight_mismatch"}:
+                pair = match_two_visible_returns(e, eligible, tol)
+                if pair is not None:
+                    matched = pair
+                    allocation, reason = pair.allocation, pair.reason
+                    review.add(e.zone)
+                    review.update(lot.zone for lot, _ in allocation)
+                    if notes is not None:
+                        notes.append(f"zone{e.zone}:freezer_return_two_visible")
             if matched.measurement.startswith("stable_"):
                 if notes is not None:
                     notes.append(

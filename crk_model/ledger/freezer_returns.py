@@ -16,6 +16,7 @@ class TakeLot:
     remaining: int
     unit_weight: float  # 한 SKU 취출은 abs(delta)/수량. 여러 SKU는 개별 측정이 없어 등록값.
     stable_unit_weight: float | None = None
+    estimated_from_large_drop: bool = False
 
 
 def record_take(
@@ -166,6 +167,39 @@ def match_same_floor_take_bundle(
     total = sum(lot.unit_weight * lot.remaining for lot in remaining)
     return ReturnMatch([(lot, lot.remaining) for lot in remaining], "matched_take_bundle",
                        event.delta_weight, total, "bocpd_total")
+
+
+def match_two_visible_returns(
+    event: TriggerEvent, lots: Sequence[TakeLot], tolerance: float,
+) -> ReturnMatch | None:
+    """반납 방향에 두 상품이 모두 보이고 양쪽 실측 합이 맞는 경우만 연결한다."""
+    evidence = event.freezer_return
+    stable = stable_movement_delta(event.freezer_movement)
+    available = [lot for lot in lots if lot.remaining > 0]
+    if (evidence is None or not evidence.stabilized or evidence.source != "return_direction"
+            or not math.isfinite(event.delta_weight) or event.delta_weight <= 0
+            or stable is None or stable <= 0 or len(available) != 2
+            or any(lot.remaining != 1 or lot.estimated_from_large_drop
+                   or lot.stable_unit_weight is None for lot in available)):
+        return None
+    ids = {lot.product.class_id for lot in available}
+    visible = {c.class_id for c in evidence.candidates if c.class_id > 0
+               and c.vote_count >= 3 and math.isfinite(c.confidence) and c.confidence > 0}
+    if len(ids) != 2 or visible != ids:
+        return None
+    if not all(math.isfinite(lot.unit_weight) and lot.unit_weight > 0
+               and math.isfinite(lot.stable_unit_weight) and lot.stable_unit_weight > 0
+               and abs(lot.unit_weight - lot.stable_unit_weight) <= tolerance
+               for lot in available):
+        return None
+    take_total = sum(lot.unit_weight for lot in available)
+    stable_total = sum(lot.stable_unit_weight for lot in available)
+    if (abs(event.delta_weight - stable) > tolerance
+            or abs(event.delta_weight - take_total) > tolerance
+            or abs(stable - stable_total) > tolerance):
+        return None
+    return ReturnMatch([(lot, 1) for lot in available], "matched_two_visible_returns",
+                       stable, stable_total, "stable_total")
 
 
 def consume_take(lots: Sequence[TakeLot], zone: int, product_id: str, count: int) -> None:
@@ -416,7 +450,16 @@ def take_measurement(
     movement: FreezerMovementEvidence | None, gate: float, slack: float, floor: float,
     segments: Sequence[WeightSegment] = (),
 ) -> tuple[float, float | None] | None:
-    """② 단일 SKU 취출의 단위 무게 (unit, stable_unit). 대상이 아니면 None(기존 record_take).
+    measured = _take_measurement(delta, products, movement, gate, slack, floor, segments)
+    return measured[:2] if measured is not None else None
+
+
+def _take_measurement(
+    delta: float, products: Sequence[ProductCount],
+    movement: FreezerMovementEvidence | None, gate: float, slack: float, floor: float,
+    segments: Sequence[WeightSegment] = (),
+) -> tuple[float, float | None, bool] | None:
+    """단위 무게와 안정 무게, 큰 하강으로 등록 무게를 대신 썼는지 반환한다.
 
     측정값 후보는 트리거 총 delta와, 상품 크기(floor 이상)로 빠진 채널이 하나일 때의
     그 채널 delta다. 개수×등록무게와 개수 게이트 안으로 맞는 측정값 중 가장 가까운
@@ -453,12 +496,12 @@ def take_measurement(
     if verified:
         _, m, s = verified[0]
         if n >= 2:
-            return w, None
-        return m, s
+            return w, None, False
+        return m, s, False
     m, s = options[0]
     if m - n * w > w / 2:
-        return w, None
-    return m / n, (s / n if s else None)
+        return w, None, True
+    return m / n, (s / n if s else None), False
 
 
 def record_take_measured(
@@ -467,13 +510,13 @@ def record_take_measured(
     segments: Sequence[WeightSegment] = (),
 ) -> None:
     """record_take + ② 상품 채널 실측. 여러 SKU 취출은 기존 record_take 그대로."""
-    measured = take_measurement(delta, products, movement, gate, slack, floor, segments)
+    measured = _take_measurement(delta, products, movement, gate, slack, floor, segments)
     if measured is None:
         record_take(lots, zone, delta, products, stable_delta=stable_movement_delta(movement))
         return
-    unit, stable_unit = measured
+    unit, stable_unit, estimated = measured
     pc = products[0]
-    lots.append(TakeLot(zone, pc.product, pc.count, unit, stable_unit))
+    lots.append(TakeLot(zone, pc.product, pc.count, unit, stable_unit, estimated))
 
 
 # 비전이 반납 SKU를 세션 취출 이력과 연결하지 못한 사유 중 세션 무게로 보완하는 것.
