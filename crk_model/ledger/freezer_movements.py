@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from itertools import product as combinations
@@ -36,6 +37,7 @@ def resolve_mixed_movements(
     events: Sequence[TriggerEvent], profiles: Mapping[int, SensorProfile],
     products: Sequence[ActiveProduct], default_profile: SensorProfile, notes: list[str],
     *, count_unit_slack: float = 5.0, router: JudgmentRouter | None = None,
+    before_tray_split: bool = False,
 ) -> list[TriggerEvent]:
     """병합 트리거는 반납이 끝난 시점에 검증해, 그 사이 다른 층 취출도 연결한다."""
     if not any(event.freezer_movement for event in events):
@@ -50,7 +52,8 @@ def resolve_mixed_movements(
             out.append(event)
             continue
         movement = event.freezer_movement
-        local = _split_local_partial_return(event, products, profile, count_unit_slack)
+        local = (None if before_tray_split else
+                 _split_local_partial_return(event, products, profile, count_unit_slack))
         if local is not None:
             taken, returned = local
             record_take(lots, taken.zone, taken.delta_weight, taken.judgment.products)
@@ -68,9 +71,16 @@ def resolve_mixed_movements(
         billed_classes = {pc.product.class_id for pc in event.judgment.products}
         explained_take = (event.judgment.status is JudgmentStatus.COMPLETE
                           and billed_classes and billed_classes <= taking_classes)
-        if (event.delta_weight != 0 and movement is not None and movement.stabilized
-                and not explained_take):
+        precondition = (not before_tray_split or _stable_cross_channel_return(event, profile)
+                        is not None)
+        if (precondition and event.delta_weight != 0 and movement is not None
+                and movement.stabilized and not explained_take):
             split = _split_mixed(event, lots, products, profile, router, floor)
+            if before_tray_split and split is not None:
+                # 이 선행 경로는 영상에서 실제 반납 방향으로 확인된 SKU만 허용한다.
+                returning = {c.class_id for c in movement.return_candidates if c.vote_count >= 3}
+                if any(lot.product.class_id not in returning for lot, _ in split[2]):
+                    split = None
             if split is not None:
                 taken, returned, allocation = split
                 for lot, count in allocation:
@@ -114,6 +124,48 @@ def resolve_mixed_movements(
             lots.clear()  # 종류 증거 없는 구 반납 이후의 잔여 SKU는 재구성하지 않는다.
         out.append(event)
     return sorted(out, key=lambda event: event.ts)
+
+
+def _stable_cross_channel_return(event: TriggerEvent, profile: SensorProfile) -> float | None:
+    """마지막 감소 이후 여러 채널의 상승을 양끝 안정 샘플로 함께 측정한다."""
+    raw, m = event.loadcell_evidence, event.freezer_movement
+    if (raw is None or m is None or not m.stabilized or raw.pending_returns
+            or len(raw.events) < 2 or len(raw.samples) < 6
+            or len({x.channel for x in raw.events}) != len(raw.events)
+            or not math.isfinite(event.delta_weight)
+            or not all(math.isfinite(x.delta_grams) for x in raw.events)
+            or abs(sum(x.delta_grams for x in raw.events) - event.delta_weight) > 1e-6):
+        return None
+    segments = [s for ch in raw.events for s in ch.segments]
+    drops = [s for s in segments if s.delta_grams < 0]
+    if not drops:
+        return None
+    last_drop = max(s.end_ts for s in drops)
+    rises = [s for s in segments if s.delta_grams > 0 and s.start_ts >= last_drop]
+    if (sum(any(s in rises for s in ch.segments) for ch in raw.events) < 2
+            or not all(math.isfinite(s.delta_grams) for s in rises)):
+        return None
+    start, end = min(s.start_ts for s in rises), max(s.end_ts for s in rises)
+    before = [s for s in raw.samples if last_drop <= s.ts <= start][-3:]
+    after = [s for s in raw.samples if s.ts >= end][-3:]
+    if (len(before) < 3 or len(after) < 3 or raw.samples[-1].ts - end < raw.stabilization_wait_s
+            or not math.isfinite(raw.stabilization_wait_s) or raw.stabilization_wait_s <= 0):
+        return None
+    channels = [x.channel for x in raw.events]
+    if (any(ch < 0 for ch in channels)
+            or any(max(channels) >= len(s.values) for s in (*before, *after))):
+        return None
+    a = [sum(s.values[ch] for ch in channels) for s in before]
+    b = [sum(s.values[ch] for ch in channels) for s in after]
+    span = profile.final_stability_span_grams
+    if (span is None or not all(math.isfinite(x) for x in (*a, *b))
+            or max(a) - min(a) > span or max(b) - min(b) > span):
+        return None
+    delta = statistics.median(b) - statistics.median(a)
+    if (delta < profile.min_weight_change_grams
+            or abs(delta - sum(s.delta_grams for s in rises)) > return_tolerance(profile)):
+        return None
+    return delta
 
 
 def _split_local_partial_return(
@@ -270,6 +322,10 @@ def _split_mixed(
     else:
         return None
     returned_weight = sum(segment.delta_grams for segment in returned_part)
+    if returned_part is suffix:
+        stable_return = _stable_cross_channel_return(event, profile)
+        if stable_return is not None:
+            returned_weight = stable_return
     if returned_weight < max(floor, profile.min_weight_change_grams):
         return None
     tolerance = return_tolerance(profile)
@@ -312,6 +368,40 @@ def _split_mixed(
                - {lot.product.class_id for lot, _ in allocation if lot.zone == event.zone})
     take_candidates = tuple(c for c in taking if c.class_id not in carried)
     recovered_window = False
+    # 이미 다른 층에 배정된 우세 후보가 공유 영상에 다시 나타나더라도,
+    # 별도 박스와 양쪽 카메라 취출 구간이 있는 새 종류를 확인한다.
+    prior_classes = {lot.product.class_id for lot in lots if lot.remaining > 0}
+    repeated = {c.class_id for c in take_candidates} & prior_classes
+    if repeated and returned_part is suffix:
+        by_class = {p.class_id: p for p in products if p.stock_qty > 0
+                    and math.isfinite(p.unit_weight) and p.unit_weight > 0}
+        possible = []
+        for c in event.vision_candidates:
+            product = by_class.get(c.class_id)
+            if (product is None or c.class_id in prior_classes or c.class_id in returned_classes
+                    or c.head_votes or c.vote_count < 3 or not math.isfinite(c.confidence)
+                    or c.confidence < .8
+                    or abs(taken_weight - product.unit_weight) > tolerance):
+                continue
+            cameras = {w.camera for w in movement.take_windows
+                       if w.class_id == c.class_id and w.votes >= 2
+                       and w.observations >= 3 and 0 <= w.first < w.last}
+            separated = any(c.class_id in (p.first_class, p.second_class)
+                            and ({p.first_class, p.second_class} & repeated)
+                            and p.observations >= 2 for p in movement.take_pairs)
+            # 다중 채널에서 취출 후 반납의 양끝이 독립적으로 안정된 경우에는
+            # 한 카메라의 짧은 관측도 남긴다. 이때 더 엄격한 영상·무게 조건을 쓴다.
+            single_camera = (_stable_cross_channel_return(event, profile) is not None
+                             and abs(taken_weight - product.unit_weight) <= profile.count_gate
+                             and c.confidence >= .85
+                             and any(w.class_id == c.class_id and w.votes >= 3
+                                     and w.observations >= 3 and w.confidence >= .85
+                                     for w in movement.take_windows))
+            if ({"top", "side"} <= cameras and separated) or single_camera:
+                possible.append(c)
+        if len(possible) == 1:
+            take_candidates = tuple(possible)
+            recovered_window = True
     if not take_candidates and carried and returned_part is suffix:
         # 반환한 들고 온 상품의 궤적에 가려진 새 상품을 복구한다. 두 카메라의
         # 독립된 취출 구간, 전체 영상 후보와 남은 하강량이 모두 일치해야 한다.

@@ -730,6 +730,12 @@ class CloseSettler:
             count_unit_slack=self.count_unit_slack,
             router=self.router,
         )
+        # 여러 채널에 분산된 마지막 반납은 채널 순변화로 먼저 쪼개면 일부가 유실된다.
+        # 양끝 안정 구간과 기존 취출 이력이 모두 맞는 경우만 선행 분해한다.
+        ok = resolve_mixed_movements(
+            ok, profiles, products, self.default_profile, notes,
+            count_unit_slack=self.count_unit_slack, router=self.router, before_tray_split=True,
+        )
         ok = split_tray_movements(
             ok, profiles, self.default_profile, floor, notes,
             count_unit_slack=self.count_unit_slack,
